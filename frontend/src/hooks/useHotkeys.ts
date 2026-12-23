@@ -79,12 +79,13 @@ export function useHotkeys() {
           store.get(editingDrawingIdAtom)
         )
           return;
-        if (
-          store.get(selectedDrawingIdAtom) ||
-          store.get(activeToolAtom) !== "crosshair"
-        ) {
+        // A tool in hand outlives the selection: the next Escape puts it down
+        // (TradingView, 2026-12-23).
+        if (store.get(selectedDrawingIdAtom)) {
           e.preventDefault();
           store.set(selectDrawingAtom, null);
+        } else if (store.get(activeToolAtom) !== "crosshair") {
+          e.preventDefault();
           store.set(setActiveToolAtom, "crosshair");
         }
         return;

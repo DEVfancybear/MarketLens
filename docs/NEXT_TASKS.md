@@ -132,9 +132,6 @@ Last updated: 2026-12-23.
   "height" difference that did not reproduce with the same points; get the exact symbol,
   timeframe and points if it recurs. "Fib levels based on log scale" is greyed out since
   2026-12-23. - Done
-- Double curve: TradingView takes two clicks and derives two control points, but its API gave
-  inconsistent derived points and real clicks did not reach the hidden browser pane; measure
-  with real clicks before changing ours (four clicks today). - Medium
 
 - Trade workspace redesign (2026-12-14): done for simulator and mobile ticket; check the MT5
   view (six KPIs, sizing section, positions/pending rows) with a connected account. Needs the
@@ -399,12 +396,10 @@ Last updated: 2026-12-23.
   while closed. - Medium
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
-   (Lines, Channels, Pitchforks and Fibonacci done again 2026-12-23, Arrows and Patterns/Elliott 2026-12-22; next Annotations,
-   Icons) - behaviour and settings dialogs. Brushes, Shapes and the 10
-   Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
+   (Lines, Channels, Pitchforks, Fibonacci, Shapes and Brushes done again 2026-12-23, Arrows and Patterns/Elliott 2026-12-22;
+   next Annotations, Icons) - behaviour and settings dialogs. The 10 Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
    KNOWN_ISSUES); Gann tools stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order
-   gaps were closed 2026-12-03. Double curve geometry and Curve coordinate order are pending
-   (user decision). - High
+   gaps were closed 2026-12-03. - High
 2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,
    `shapes-lessons.md`) to `.claude/skills/marketlens-lessons/references/` (those sessions could
    not edit `.claude/`). - Low

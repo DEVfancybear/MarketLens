@@ -63,10 +63,9 @@ export class CreationSession {
       return { kind: "preview", points: this.confirmed };
     }
 
-    if (creationMode === "click-freeform" && this.isDoubleClick(sample)) {
-      return this.confirmed.length >= minPoints
-        ? { kind: "commit", points: clonePoints(this.confirmed) }
-        : { kind: "cancel" };
+    if (creationMode === "click-freeform" && this.isLastPointClick(sample)) {
+      if (this.confirmed.length >= minPoints) return { kind: "commit", points: clonePoints(this.confirmed) };
+      return this.isDoubleClick(sample) ? { kind: "cancel" } : { kind: "preview", points: clonePoints(this.confirmed) };
     }
 
     if (
@@ -102,19 +101,12 @@ export class CreationSession {
     return { kind: "preview", points: clonePoints(this.confirmed) };
   }
 
-  pointerMove(point: Point, acceptContinuousPoint = true): CreationSessionOutcome {
-    return this.pointerMoveBatch(acceptContinuousPoint ? [point] : []);
-  }
-
-  /** Append a browser-coalesced continuous sample batch with one preview. */
-  pointerMoveBatch(points: readonly Point[]): CreationSessionOutcome {
+  pointerMove(point: Point): CreationSessionOutcome {
     if (this.confirmed.length === 0) return { kind: "cancel" };
     if (this.definition.creationMode === "pointer-continuous") {
-      for (const point of points) this.confirmed.push({ ...point });
+      this.confirmed.push({ ...point });
       return { kind: "preview", points: this.confirmed };
     }
-    const point = points[points.length - 1];
-    if (!point) return { kind: "preview", points: clonePoints(this.confirmed) };
     return {
       kind: "preview",
       points: [...clonePoints(this.confirmed), this.placed(point)],
@@ -164,10 +156,14 @@ export class CreationSession {
       : { ...point };
   }
 
-  private isDoubleClick(sample: CreationPointerSample): boolean {
+  /** On the point just placed: that ends the shape, however late the click comes (TradingView). */
+  private isLastPointClick(sample: CreationPointerSample): boolean {
     return !!this.lastDown &&
-      sample.timeStamp - this.lastDown.timeStamp < DOUBLE_CLICK_MS &&
       Math.hypot(sample.clientX - this.lastDown.clientX, sample.clientY - this.lastDown.clientY) < DOUBLE_CLICK_DISTANCE;
+  }
+
+  private isDoubleClick(sample: CreationPointerSample): boolean {
+    return !!this.lastDown && sample.timeStamp - this.lastDown.timeStamp < DOUBLE_CLICK_MS && this.isLastPointClick(sample);
   }
 
   private isFirstPointClick(sample: CreationPointerSample): boolean {

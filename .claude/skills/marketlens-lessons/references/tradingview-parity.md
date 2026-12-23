@@ -238,6 +238,25 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Where: `fibLevelTexts.ts`, `ChannelTools.ts`, `RadialLevelTools.ts`, `lineGeometry.ts`; tests `levelTexts`, `anchorDrag`.
   Added: 2026-12-23.
 
+### Measured Shapes and Brushes (2026-12-23, do not "fix" away)
+- Curve and Double curve take two clicks. Curve adds a point 15% of the chord off its middle, Double curve two (numbers:
+  `openCurves.test.ts`). Points are stored and listed [start, end, through…].
+- Arc is a piece of a circle seen under 60 degrees, stretched to its height; the third point stands over the middle.
+- Click reach past the middle of the line: 3 px at any width for Rectangle, Triangle, Circle, Curve and Double curve;
+  max(3, w/2) for Path, Polyline, Rotated rectangle, Brush and Highlighter. Ellipse and Arc are measured on the circle before it is stretched.
+- Shift: a Rectangle corner gets a square, a side handle grows the box both ways; an axis end of an Ellipse gives a circle.
+- Brush and Highlighter stay in hand after a stroke; the stroke is selected with its toolbar, Delete removes it. A click, or less than 5 px
+  of movement, leaves a dot as wide as the line. Escape first deselects, the next one puts the tool down (every tool); a right click puts it
+  down and keeps the selection. Smoothing: mean over 5 samples either side, samples at least 2 px apart.
+- Handles of all tools stand at `round(x) + 0.5`, a handle is hit within 7.6 px.
+- Where: `openCurve.ts`, `axisShape.ts`, `BrushTool.ts`, `shapeGeometry.ts` (`outlineReach`, `strokeReach`), `shared.ts`. Added: 2026-12-23.
+
+### A picture drawn through the library's API can be one no user can make
+- Symptom: Polyline without background and Rectangle's text top/bottom differed by hundreds of pixels from ours.
+- Cause: `createMultipointShape` with `filled` draws an open polyline closed, and its text places have mirrored names.
+- Do: before changing code for such a case, draw it by hand once, or compare with the mirrored case.
+- Added: 2026-12-23.
+
 ### Compare what a drag does, not only the picture
 - Symptom: the drawings matched to the pixel in every setting, yet a corner of Parallel channel changed the width instead of
   moving the channel, and one drawn handle could not be grabbed at all.
@@ -607,7 +626,7 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 ### Measured end of a creation (2026-12-22, do not "fix" away)
 - Right click or Escape, with or without points placed: the tool goes back to the cursor and no menu opens. Path and Polyline keep
   two or more points: selected after a right click, not selected after Escape. Everything else is dropped. Enter does nothing.
-- Escape also has a page shortcut (`useHotkeys`) that puts the tool down, and React may render between two listeners of one
+- Escape also has a page shortcut (`useHotkeys`) that deselects or puts the tool down, and React may render between two listeners of one
   key press. The drawing in progress therefore takes Escape in the capture phase (`onCreationEscape`).
 - Where: `DrawingInteractionManager.ts` (`endCreation`), `drawingInteractions.spec.ts`. Added: 2026-12-22.
 

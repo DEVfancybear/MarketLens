@@ -99,18 +99,16 @@ test("Polyline closes on its first anchor while Path remains open", () => {
   });
 });
 
-test("continuous sessions own sampling and cancel when below minimum", () => {
+test("continuous sessions own sampling and commit from the first point", () => {
   const brush = new CreationSession("brush");
   brush.pointerDown(sample(1));
-  assert.deepEqual(brush.pointerMove(point(2), false), {
-    kind: "preview",
-    points: [point(1)],
-  });
-  assert.equal(brush.pointerUp(undefined).kind, "cancel");
+  // A press without a move is a dot (TradingView, 2026-12-23).
+  assert.deepEqual(brush.pointerUp(undefined), { kind: "commit", points: [point(1)] });
 
   const stroke = new CreationSession("brush");
   stroke.pointerDown(sample(1));
-  const preview = stroke.pointerMoveBatch([point(2), point(3)]);
+  stroke.pointerMove(point(2));
+  const preview = stroke.pointerMove(point(3));
   assert.deepEqual(preview, {
     kind: "preview",
     points: [point(1), point(2), point(3)],
@@ -125,7 +123,7 @@ test("continuous previews reuse their transient buffer while commits clone it", 
   const stroke = new CreationSession("brush");
   const first = stroke.pointerDown(sample(1));
   assert.equal(first.kind, "preview");
-  const second = stroke.pointerMoveBatch([point(2), point(3)]);
+  const second = stroke.pointerMove(point(2));
   assert.equal(second.kind, "preview");
   if (first.kind !== "preview" || second.kind !== "preview") return;
   assert.equal(first.points, second.points);

@@ -399,6 +399,8 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   else delete drawing.imageSize;
   if (value.textOrigin !== "top-left") delete drawing.textOrigin;
   if (value.widthOrigin !== "axis") delete drawing.widthOrigin;
+  if (value.strokeSmoothing !== "average") delete drawing.strokeSmoothing;
+  if (value.pointOrder !== "ends-first") delete drawing.pointOrder;
   if (drawing.tool === "regressionTrend") {
     Object.assign(drawing, resolveRegressionTrendConfig(value));
   }

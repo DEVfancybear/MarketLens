@@ -56,14 +56,18 @@ export interface DrawingAdapterInteractionContext {
   projection?: DrawingTransformProjection;
   /** The drawing as it was when the drag began. */
   drawing?: Drawing;
+  /** Shift is held: the tools that keep a shape then read it here. */
+  constrained?: boolean;
 }
 
 /** Screen projection of a drag (canvas px <-> time/price). */
 export interface DrawingTransformProjection {
   toX: HitTestProjector;
   toY: HitTestProjector;
-  /** Inverse projection of a canvas pixel, keeping sub-bar time. */
-  fromXY(x: number, y: number): Point | null;
+  /** Inverse projection of a canvas pixel: between two bars, or `onBar`. */
+  fromXY(x: number, y: number, onBar?: boolean): Point | null;
+  /** Canvas y where the drawing's pane begins. */
+  paneTop: number;
 }
 
 /**
@@ -136,6 +140,8 @@ export interface DrawingAdapter {
   hoverHandles?: boolean;
   /** Handle that is not there while the drawing's text or "+ Add text" stands in its place (Circle's centre). */
   readonly handleUnderText?: HitResult["target"];
+  /** How far from the line the mouse still takes the drawing; default `LINE_REACH` past its edge. */
+  mouseReach?(d: Drawing): number;
   hitTest(
     d: Drawing,
     px: number,
@@ -171,6 +177,10 @@ export interface DrawingAdapter {
   ): Point[];
   /** The points of a new drawing as the tool keeps them: some lay the last one on a line of their own. */
   placePoints?(points: Point[], projection: DrawingTransformProjection): Point[];
+  /** The points of a finished drawing: some tools add more to the ones that were clicked. */
+  completePoints?(points: Point[], projection: DrawingTransformProjection): Point[];
+  /** Where the next point goes with Shift held, on tools that do not turn in steps there (`angleAnchors`). */
+  shiftPoint?(placed: readonly Point[], pointer: Point, projection: DrawingTransformProjection): Point | null;
   /**
    * Shapes that carry text: once selected, all of their inside is clickable
    * and drags them (TradingView). Unselected, only their lines and text are.

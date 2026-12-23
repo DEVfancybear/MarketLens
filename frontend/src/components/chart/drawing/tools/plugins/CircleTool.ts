@@ -2,17 +2,20 @@
  * CircleTool — center + radius anchor circle.
  */
 import type { Drawing } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
   HANDLE_RADIUS, TOL, pointDist,
 } from "../ToolRegistry";
-import { shapeFill, handle } from "./shared";
+import { fillCurrentPath, shapeFill, handle } from "./shared";
+import { outlineReach } from "./shapeGeometry";
 import { attachText, shapeTextPlacement } from "./attachedText";
 
 const plugin: DrawingToolPlugin = {
   tool: "circle",
+  mouseReach: outlineReach,
   previewHandles: ["live"],
   handleUnderText: "p1",
   minPoints: 2,
@@ -21,17 +24,16 @@ const plugin: DrawingToolPlugin = {
     const x2 = proj.toX(d.points[1].time), y2 = proj.toY(d.points[1].price);
     if (x1 == null || y1 == null || x2 == null || y2 == null) return;
     const r = Math.hypot(x2 - x1, y2 - y1);
-    g.beginPath();
-    g.arc(x1, y1, r, 0, Math.PI * 2);
-    const fill = shapeFill(d);
-    if (fill) {
-      g.save();
-      g.fillStyle = fill;
-      g.globalAlpha = d.opacity ?? 0.3;
-      g.fill();
-      g.globalAlpha = 1;
-      g.restore();
-    }
+    // On the middle of a pixel; the background ends where the line begins (TradingView, 2026-12-23).
+    const center = { x: Math.round(x1) + 0.5, y: Math.round(y1) + 0.5 };
+    const edge = Math.round(r) + 0.5;
+    const trace = (inset: number) => {
+      g.beginPath();
+      g.arc(center.x, center.y, Math.max(0, edge - inset), 0, Math.PI * 2);
+    };
+    trace(d.lineWidth);
+    fillCurrentPath(g, shapeFill(d), resolveDrawingProperty(d, "opacity") ?? 0.2);
+    trace(d.lineWidth / 2);
     g.stroke();
     const text = attachText(g, d, () => shapeTextPlacement(d, { x: x1, y: y1, width: r * 2, height: r * 2 }));
     text.paint();

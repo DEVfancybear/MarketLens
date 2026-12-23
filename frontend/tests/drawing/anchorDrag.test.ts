@@ -18,6 +18,7 @@ const projection: DrawingTransformProjection = {
   toX,
   toY: (price) => -price,
   fromXY: (x, y) => ({ time: x <= 300 ? x : 300 + (x - 300) / 2, price: -y }),
+  paneTop: 0,
 };
 const at = (time: number, price: number): Point => ({ time, price });
 const drag = (tool: DrawingTool, points: Point[], index: number, pointer: Point) =>

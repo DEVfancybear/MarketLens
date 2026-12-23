@@ -7,9 +7,9 @@
  * (never from the fill: TradingView pans the chart there, 2026-12-22), and bounding boxes include the full sampled curve rather than only raw
  * control points.
  */
-import type { Point } from "@/types";
+import type { Drawing, Point } from "@/types";
 import type { HitResult } from "../../hittest/HitTestEngine";
-import { HANDLE_RADIUS, TOL, distToSegment, pointDist } from "../ToolRegistry";
+import { HANDLE_RADIUS, LINE_REACH, TOL, distToSegment, pointDist } from "../ToolRegistry";
 import type { LineEnds } from "./shared";
 
 export type XY = { x: number; y: number };
@@ -25,7 +25,7 @@ export function projectPoint(
 }
 
 export function projectPoints(
-  points: Point[],
+  points: readonly Point[],
   toX: (t: number) => number | null,
   toY: (v: number) => number | null,
 ): Array<XY | null> {
@@ -134,59 +134,97 @@ export function ellipseDistance(x: number, y: number, rx: number, ry: number): n
   return (Math.abs(normalized - 1) * normalized) / Math.hypot(x / rx ** 2, y / ry ** 2);
 }
 
-/**
- * TradingView Curve (measured 2026-12-03): two clicks place the ends; the
- * third anchor - the point the curve passes through - sits 15% of the chord
- * length off the chord midpoint, rotated clockwise on screen.
- */
-export const CURVE_BULGE_RATIO = 0.15;
+/** One Bézier piece of a curve: its start, one or two control points, its end. */
+export type Bezier = readonly [XY, XY, XY] | readonly [XY, XY, XY, XY];
 
-export function curveBulgePoint(a: XY, b: XY): XY {
-  return {
-    x: (a.x + b.x) / 2 - CURVE_BULGE_RATIO * (b.y - a.y),
-    y: (a.y + b.y) / 2 + CURVE_BULGE_RATIO * (b.x - a.x),
-  };
-}
-
-export type CurveExtend = { left: boolean; right: boolean };
-
-export function curveExtendOf(extend: string | undefined): CurveExtend {
-  return { left: extend === "left" || extend === "both", right: extend === "right" || extend === "both" };
-}
+const bezierAt = (piece: Bezier): ((t: number) => XY) =>
+  piece.length === 3 ? quadraticAt(...piece) : cubicAt(...piece);
 
 /**
- * Samples a parametric curve on [0, 1] and, for "Extend", keeps evaluating the
- * same polynomial past its ends (t < 0 / t > 1) until it leaves the pane, as
- * TradingView extends Curve and Double curve.
+ * The smooth curve TradingView's Curve and Double curve draw through their
+ * points (2026-12-23): at every inner point it runs parallel to the line
+ * between that point's neighbours.
  */
-export function sampleParametricCurve(
-  at: (t: number) => XY,
-  bounds: { width: number; height: number },
-  extend: CurveExtend = { left: false, right: false },
-): { samples: XY[]; body: XY[]; ends: LineEnds } {
-  const body: XY[] = [];
-  const net = [at(0), at(0.25), at(0.5), at(0.75), at(1)];
-  const count = adaptiveSampleCount(net);
-  for (let i = 0; i <= count; i++) body.push(at(i / count));
-  const margin = Math.max(bounds.width, bounds.height);
-  const inside = (p: XY) =>
-    p.x > -margin && p.x < bounds.width + margin && p.y > -margin && p.y < bounds.height + margin;
-  const tail = (direction: -1 | 1): XY[] => {
-    const out: XY[] = [];
-    const step = 1 / count;
-    for (let i = 1; i <= 4096; i++) {
-      const p = at(direction < 0 ? -i * step : 1 + i * step);
-      out.push(p);
-      if (!inside(p)) break;
-    }
-    return out;
-  };
-  const samples = [
-    ...(extend.left ? tail(-1).reverse() : []),
-    ...body,
-    ...(extend.right ? tail(1) : []),
+export function curveThrough(points: readonly XY[]): Bezier[] {
+  const last = points.length - 1;
+  const beside = (index: number, side: 1 | -1): XY[] => (index === 0 || index === last ? [] : [{
+    x: points[index].x + (side * (points[index + 1].x - points[index - 1].x)) / 4,
+    y: points[index].y + (side * (points[index + 1].y - points[index - 1].y)) / 4,
+  }]);
+  return points.slice(1).map((to, index) =>
+    [points[index], ...beside(index, 1), ...beside(index + 1, -1), to] as unknown as Bezier);
+}
+
+/** Curve that only leans on its inner points: how curves and strokes were drawn before 2026-12. */
+export function curveAlong(points: readonly XY[]): Bezier[] {
+  let from = points[0];
+  return points.slice(1).map((point, index) => {
+    const next = points[index + 2];
+    const to = next ? midpoint(point, next) : point;
+    const piece = [from, next ? point : midpoint(from, point), to] as const;
+    from = to;
+    return piece;
+  });
+}
+
+export const midpoint = (a: XY, b: XY): XY => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** Adds the curve to the current path, from its first point. */
+export function traceCurve(g: CanvasRenderingContext2D, curve: readonly Bezier[]): void {
+  g.moveTo(curve[0][0].x, curve[0][0].y);
+  for (const piece of curve) {
+    if (piece.length === 3) g.quadraticCurveTo(piece[1].x, piece[1].y, piece[2].x, piece[2].y);
+    else g.bezierCurveTo(piece[1].x, piece[1].y, piece[2].x, piece[2].y, piece[3].x, piece[3].y);
+  }
+}
+
+/** Adds straight lines through the points to the current path, from the first one. */
+export function traceLines(g: CanvasRenderingContext2D, points: readonly XY[]): void {
+  points.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+}
+
+/** The curve as short straight steps, for its reach and its click area. */
+export const sampleCurve = (curve: readonly Bezier[]): XY[] =>
+  [curve[0][0], ...curve.flatMap((piece) => samplePiece(piece).slice(1))];
+
+function samplePiece(piece: Bezier): XY[] {
+  const at = bezierAt(piece);
+  const count = adaptiveSampleCount(piece);
+  return Array.from({ length: count + 1 }, (_, index) => at(index / count));
+}
+
+/** The two tips of a curve, each with a point just inside it. */
+export const curveEnds = (curve: readonly Bezier[]): LineEnds => {
+  const last = curve[curve.length - 1];
+  return [
+    { tip: curve[0][0], from: bezierAt(curve[0])(0.001) },
+    { tip: last[last.length - 1], from: bezierAt(last)(0.999) },
   ];
-  return { samples, body, ends: [{ tip: at(0), from: at(0.001) }, { tip: at(1), from: at(0.999) }] };
+};
+
+/**
+ * "Extend" of a curve: from each chosen end on, its last piece keeps running
+ * until it leaves the pane. Each tail starts at the end it continues.
+ */
+export function curveTails(
+  curve: readonly Bezier[],
+  extend: string | undefined,
+  pane: { width: number; height: number },
+): XY[][] {
+  const margin = Math.max(pane.width, pane.height);
+  const inside = ({ x, y }: XY) =>
+    x > -margin && x < pane.width + margin && y > -margin && y < pane.height + margin;
+  const tail = (piece: Bezier, from: 0 | 1): XY[] => {
+    const at = bezierAt(piece);
+    const step = (from ? 1 : -1) / adaptiveSampleCount(piece);
+    const points = [at(from)];
+    while (points.length < 4096 && inside(points[points.length - 1])) points.push(at(from + points.length * step));
+    return points;
+  };
+  return [
+    ...(extend === "left" || extend === "both" ? [tail(curve[0], 0)] : []),
+    ...(extend === "right" || extend === "both" ? [tail(curve[curve.length - 1], 1)] : []),
+  ];
 }
 
 export function quadraticAt(a: XY, c: XY, b: XY): (t: number) => XY {
@@ -213,13 +251,6 @@ export function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY): (t: number) => XY {
   };
 }
 
-export function quadControlThroughPoint(a: XY, b: XY, peak: XY): XY {
-  return {
-    x: 2 * peak.x - 0.5 * (a.x + b.x),
-    y: 2 * peak.y - 0.5 * (a.y + b.y),
-  };
-}
-
 const CURVE_SAMPLE_STEP_CSS_PX = 8;
 const MIN_CURVE_SAMPLES = 12;
 const MAX_CURVE_SAMPLES = 128;
@@ -238,76 +269,74 @@ function adaptiveSampleCount(points: readonly XY[]): number {
   );
 }
 
+/** A sample of a freehand stroke on screen, with the line width there. */
+export interface StrokeSample extends XY { readonly width: number }
+
+const mix = (a: StrokeSample, b: StrokeSample, share: number): StrokeSample => ({
+  x: a.x + (b.x - a.x) * share,
+  y: a.y + (b.y - a.y) * share,
+  width: a.width + (b.width - a.width) * share,
+});
+
+/** TradingView's own smoothing of Brush and Highlighter. */
+const STROKE_REACH = 5;
+
 /**
- * CanvasRenderer works in CSS pixels and applies DPR only through the context
- * transform. Sampling therefore stays DPR-independent and produces identical
- * render/hit geometry on standard and high-density displays.
+ * A freehand stroke as TradingView smooths it (2026-12-23, the same line to
+ * half a pixel on 22 strokes): longer stretches between two samples are cut
+ * into up to 5 steps of at least 5 px, then every step moves to the average of
+ * the 5 steps to either side. The stroke still ends on its last sample.
  */
-export function sampleQuadratic(a: XY, c: XY, b: XY, n?: number): XY[] {
-  const count = n ?? adaptiveSampleCount([a, c, b]);
-  const out: XY[] = [];
-  for (let i = 0; i <= count; i++) {
-    const t = i / count;
-    const mt = 1 - t;
-    out.push({
-      x: mt * mt * a.x + 2 * mt * t * c.x + t * t * b.x,
-      y: mt * mt * a.y + 2 * mt * t * c.y + t * t * b.y,
-    });
+export function smoothStroke(samples: readonly StrokeSample[], reach = STROKE_REACH): StrokeSample[] {
+  const end = samples[samples.length - 1];
+  const steps = [samples[0]];
+  for (let index = 1; index < samples.length; index++) {
+    const from = samples[index - 1], to = samples[index];
+    const cuts = Math.min(reach, Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / reach));
+    for (let cut = 0; cut < cuts - 1; cut++) steps.push(mix(from, to, cut / cuts));
+    if (cuts) steps.push(to);
   }
-  return out;
+  steps.push(end);
+  const last = steps.length - 1;
+  return steps.map((_, index) => {
+    if (index === last) return end;
+    let x = 0, y = 0, width = 0;
+    for (let away = 0; away < reach; away++) {
+      const before = steps[Math.max(0, index - away)], after = steps[Math.min(last, index + away)];
+      x += before.x + after.x;
+      y += before.y + after.y;
+      width += before.width + after.width;
+    }
+    return { x: x / (2 * reach), y: y / (2 * reach), width: width / (2 * reach) };
+  });
 }
 
-export function sampleCubic(p0: XY, p1: XY, p2: XY, p3: XY, n?: number): XY[] {
-  const count = n ?? adaptiveSampleCount([p0, p1, p2, p3]);
-  const out: XY[] = [];
-  for (let i = 0; i <= count; i++) {
-    const t = i / count;
-    const mt = 1 - t;
-    const a = mt * mt * mt;
-    const b = 3 * mt * mt * t;
-    const c = 3 * mt * t * t;
-    const d = t * t * t;
-    out.push({
-      x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-      y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
-    });
-  }
-  return out;
-}
+/** `mouseReach` of closed shapes and curves: as near to a wide line as to a thin one (TradingView, 2026-12-23). */
+export const outlineReach = () => LINE_REACH;
 
-export function sampleSmoothCurve(points: XY[]): XY[] {
-  if (points.length < 3) return points;
-  const out: XY[] = [points[0]];
-  for (let index = 1; index < points.length - 1; index++) {
-    const end = {
-      x: (points[index].x + points[index + 1].x) / 2,
-      y: (points[index].y + points[index + 1].y) / 2,
-    };
-    out.push(
-      ...sampleQuadratic(out[out.length - 1], points[index], end).slice(1),
-    );
-  }
-  return out;
-}
+/** `mouseReach` of paths and strokes: all over a wide line, but no further. */
+export const strokeReach = (d: Pick<Drawing, "lineWidth">) => Math.max(LINE_REACH, (d.lineWidth || 0) / 2);
 
 export function strokeHitTolerance(lineWidth = 1.5): number {
   return Math.max(TOL, Math.max(0, lineWidth) / 2 + 6);
 }
 
+/** Shortest distance from a point to straight lines through the points. */
+export function distanceToLines(points: readonly XY[], px: number, py: number): number {
+  let best = Infinity;
+  for (let i = 0; i < points.length - 1; i++) {
+    best = Math.min(best, distToSegment(px, py, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y));
+  }
+  return best;
+}
+
 export function curveBodyHits(
   drawing: HitResult["drawing"],
-  samples: XY[],
+  samples: readonly XY[],
   px: number,
   py: number,
   tolerance = TOL,
 ): HitResult[] {
-  let best = Infinity;
-  for (let i = 0; i < samples.length - 1; i++) {
-    best = Math.min(
-      best,
-      distToSegment(px, py, samples[i].x, samples[i].y, samples[i + 1].x, samples[i + 1].y),
-    );
-  }
-  if (best < tolerance) return [{ drawing, target: "body", distance: best }];
-  return [];
+  const distance = distanceToLines(samples, px, py);
+  return distance < tolerance ? [{ drawing, target: "body", distance }] : [];
 }

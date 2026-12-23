@@ -52,6 +52,7 @@ export function record(
     moveTo: (x: number, y: number) => ops.push(`M${r1(x)},${r1(y)}`),
     lineTo: (x: number, y: number) => ops.push(`L${r1(x)},${r1(y)}`),
     quadraticCurveTo: (...values: number[]) => ops.push(`Q${values.map(r1).join(",")}`),
+    bezierCurveTo: (...values: number[]) => ops.push(`C${values.map(r1).join(",")}`),
     closePath: () => ops.push("Z"),
     arc: (x: number, y: number, radius: number) => { circle = [r1(x), r1(y), radius]; ops.push(`A${r1(x)},${r1(y)},${r1(radius)}`); },
     arcTo: (...values: number[]) => ops.push(`T${values.map(r1).join(",")}`),

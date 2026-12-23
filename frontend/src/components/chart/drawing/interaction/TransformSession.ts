@@ -85,7 +85,7 @@ export class TransformSession {
     );
   }
 
-  update(pointer: Point): Map<string, Point[]> {
+  update(pointer: Point, constrained = false): Map<string, Point[]> {
     if (this.isMulti) {
       const result = new Map<string, Point[]>();
       for (const [id, points] of this.originals) {
@@ -107,7 +107,7 @@ export class TransformSession {
             this.primaryOriginal,
             this.anchorIndex,
             pointer,
-            this.adapterContext,
+            constrained ? { ...this.adapterContext, constrained } : this.adapterContext,
           )
         : defaultMoveAnchor(this.primaryOriginal, this.anchorIndex, pointer)
       : adapter

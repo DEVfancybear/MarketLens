@@ -4,16 +4,9 @@ import type { DrawingToolManifestEntry } from "../../../../types/drawingToolMani
 export interface PointerProjectionOptions {
   /**
    * Keep the pointer's position between bars instead of snapping to a bar
-   * time. Freehand strokes need this to follow the pointer like TradingView.
+   * time. New points always stand on bars, those of a freehand stroke too.
    */
   subBarTime?: boolean;
-}
-
-/** Projection options a tool's creation gesture needs, read from its manifest. */
-export function creationPointerProjection(
-  definition: Pick<DrawingToolManifestEntry, "creationMode">,
-): PointerProjectionOptions {
-  return { subBarTime: definition.creationMode === "pointer-continuous" };
 }
 
 /**

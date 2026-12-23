@@ -15,13 +15,15 @@ import {
   anchorHits,
   anchorsFromProjected,
   boundsFromPoints,
-  segmentBodyHits,
+  outlineReach,
   projectPoints,
+  segmentBodyHits,
   visiblePoints,
 } from "./shapeGeometry";
 
 const plugin: DrawingToolPlugin = {
   tool: "triangle",
+  mouseReach: outlineReach,
   minPoints: 3,
   maxPoints: 3,
   render(

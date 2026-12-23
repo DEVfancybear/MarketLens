@@ -1,6 +1,5 @@
 "use client";
 import { ReplayClientRuntime } from "@/components/replay/ReplayClientRuntime";
-import { useHotkeys } from "@/hooks/useHotkeys";
 import { useTradeRuntime } from "@/hooks/useTradeRuntime";
 import { useMarketDataBootstrap } from "@/hooks/useMarketDataBootstrap";
 import { useChartHistoryPrefetch } from "@/hooks/useChartHistoryPrefetch";
@@ -29,7 +28,6 @@ import { DocumentTitle } from "./DocumentTitle";
  * owned by the Go session actor; this component mounts transport only.
  */
 export function GlobalRuntime() {
-  useHotkeys();
   useTradeRuntime();
   useMarketSymbolCatalog(); // loads MT5 + Binance symbols from the Go API; no third-party call from the browser
   useMarketDataBootstrap(); // brings the realtime feed online + subscribes watchlist tickers

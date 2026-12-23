@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Shapes and Brushes like TradingView (2026-12-23)
+
+- Curve and Double curve are drawn with two clicks; Arc, Ellipse, Rectangle and Circle have TradingView's shape, handles and Shift.
+- Brush and Highlighter stay in hand after a stroke, leave a dot on a click and are smoothed like TradingView's.
+- Escape first deselects and then puts the tool down. Click distances and handle places of all tools follow measured numbers.
+- 12 new menu icons. Drawings made before keep their picture.
+- Files: `chart/drawing/tools/plugins/{openCurve,CurveTool,DoubleCurveTool,axisShape,ArcTool,EllipseTool,RotatedRectTool,RectangleTool,CircleTool,
+  TriangleTool,PathTool,PolylineTool,BrushTool,shapeGeometry,lineGeometry,shared}.ts`, `chart/drawing/tools/{ToolRegistry,boxSelectionHandles}.ts`,
+  `chart/drawing/interaction/{DrawingInteractionManager,CreationSession,TransformSession,pointerProjection}.ts` (`creationDerivedPoints` and
+  `FreeformSimplification` removed), `HitTestEngine.ts`, `drawingCodec.ts`, `DrawingToolIcon.tsx`, `drawingToolManifest.ts`, `chartStore.ts`,
+  `useHotkeys.ts`, `GlobalRuntime.tsx`, tests.
+
 ### Fix - Polylines in a fast Replay, candles of a low pane (2026-12-23)
 
 - A polyline that reaches the last bar stays while the bars of a Replay step are drawn; at 2x and more it vanished during every step.

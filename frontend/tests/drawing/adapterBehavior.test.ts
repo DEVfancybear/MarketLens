@@ -69,14 +69,10 @@ test("brush and highlighter use the continuous stroke contract", () => {
   assert.ok(highlighter?.continuous);
   const { context, calls } = recordingContext();
   brush.render(context, drawing("brush"), projector, true);
-  assert.ok(calls.includes("quadraticCurveTo"));
   assert.ok(calls.includes("stroke"));
-  assert.deepEqual(
-    brush
-      .getAnchors(drawing("brush"), projector.toX, projector.toY)
-      .map((anchor) => anchor.index),
-    [0, 3],
-  );
+  // The marks on its ends move the whole stroke (tradingview.com, 2026-12-23).
+  assert.deepEqual(brush.getAnchors(drawing("brush"), projector.toX, projector.toY), []);
+  assert.deepEqual(brush.hitTest(drawing("brush"), 180, 90, projector.toX, projector.toY).map((hit) => hit.target), ["body"]);
 });
 
 test("emoji hit testing and bounds scale with the rendered font size", () => {

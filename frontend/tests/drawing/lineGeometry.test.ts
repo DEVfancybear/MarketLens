@@ -71,6 +71,7 @@ test("Shift constraint snaps trendline endpoints to visual 45-degree increments"
     toX: (time: number) => time,
     toY: (price: number) => price,
     fromXY: (x: number, y: number) => ({ time: Math.round(x / 2) * 2, price: y }),
+    paneTop: 0,
   };
   // A diagonal keeps the distance (12.2 -> 8.6 both ways), then sits on a bar.
   assert.deepEqual(constrainPointTo45Degrees(anchor, { time: 10, price: 7 }, projection), { time: 8, price: 8 });

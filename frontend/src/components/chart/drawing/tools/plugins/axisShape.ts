@@ -1,24 +1,27 @@
 /**
- * TradingView's Ellipse and Rotated rectangle are the same three points
- * (measured 2026-12-22): both ends of the middle axis, then a point whose
- * distance to that axis is half the width. The outline and the handles across
- * the axis are all that differs between them.
+ * TradingView's Ellipse, Rotated rectangle and Arc are the same three points
+ * (measured 2026-12-22): both ends of an axis, then a point whose distance to
+ * that axis is half the width. The outline and the handles across the axis are
+ * all that differs between them. An Arc stands on one side of its axis.
  */
 import type { Drawing, Point } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
 import {
   type Anchor,
   type DrawingToolPlugin,
+  type DrawingTransformProjection,
   HANDLE_RADIUS,
+  LINE_REACH,
   TOL,
   defaultMoveAnchor,
   defaultMovePoints,
   pointDist,
 } from "../ToolRegistry";
-import { applyStyle, handle, shapeFill, strokeCurrentPath } from "./shared";
+import { applyStyle, fillCurrentPath, handle, shapeFill, strokeCurrentPath } from "./shared";
 import { attachText, readingAngle, shapeTextPlacement } from "./attachedText";
-import { boundsFromPoints, projectPoints, type XY } from "./shapeGeometry";
+import { boundsFromPoints, midpoint, projectPoints, strokeReach, type XY } from "./shapeGeometry";
 
 export interface AxisShape {
   readonly a: XY;
@@ -30,16 +33,23 @@ export interface AxisShape {
   readonly along: number;
   /** Half the width across the axis; null until the third point is placed. */
   readonly across: number | null;
+  /** `across` with the side of the third point: negative against the normal. */
+  readonly offset: number;
 }
 
 interface AxisShapeOptions {
-  readonly tool: "ellipse" | "rotatedRect";
+  readonly tool: "ellipse" | "rotatedRect" | "arc";
   readonly previewHandles: DrawingToolPlugin["previewHandles"];
   /** Handles after the two axis ends; each one changes the width. */
   readonly widthHandles: (shape: AxisShape) => XY[];
-  /** The closed outline, from the third point on. */
+  /** The outline, from the third point on. */
   readonly trace: (g: CanvasRenderingContext2D, shape: AxisShape) => void;
   readonly outlineDistance: (shape: AxisShape, at: XY) => number;
+  /**
+   * The same on the circle the outline was stretched from. TradingView's mouse
+   * reaches `LINE_REACH` there, so more over a tall Arc than over a flat one.
+   */
+  readonly circleDistance?: (shape: AxisShape, at: XY) => number;
   /** Whether a point is in the outline: only for a shape that carries text. */
   readonly contains?: (shape: AxisShape, at: XY) => boolean;
   /** Points whose bounding box holds the outline. */
@@ -48,6 +58,15 @@ interface AxisShapeOptions {
   readonly axisWidth: (d: Drawing) => number;
   /** Old drawings measured the whole width from the first side. */
   readonly widthFromSide?: (d: Drawing) => boolean;
+  /** The third point stays where it was put; else it goes over the middle of the axis. */
+  readonly freeSidePoint?: boolean;
+  /** Shift gives the width the length of the axis: a circle. */
+  readonly roundWithShift?: boolean;
+  /**
+   * An open line on the side of its third point. TradingView paints its
+   * background over the line.
+   */
+  readonly oneSided?: boolean;
 }
 
 /** Signed distance of a point from the axis. */
@@ -60,14 +79,18 @@ export const acrossFrom = (at: XY, normal: XY, width: number): XY => ({
   y: at.y + normal.y * width,
 });
 
-const midpoint = (a: XY, b: XY): XY => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+/** A point as distances along the axis, from the centre, and across it. */
+export const onAxes = ({ center, normal }: AxisShape, at: XY): XY => {
+  const dx = at.x - center.x, dy = at.y - center.y;
+  return { x: dx * normal.y - dy * normal.x, y: dx * normal.x + dy * normal.y };
+};
 
 function axisNormal(a: XY, b: XY): XY {
   const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   return { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
 }
 
-function axisShape(a: XY, b: XY, side: XY | null, fromSide: boolean): AxisShape {
+export function axisShape(a: XY, b: XY, side: XY | null = null, fromSide = false): AxisShape {
   const normal = axisNormal(a, b);
   const offset = side ? offsetAcross(a, normal, side) : 0;
   const shift = fromSide ? offset / 2 : 0;
@@ -79,6 +102,7 @@ function axisShape(a: XY, b: XY, side: XY | null, fromSide: boolean): AxisShape 
     normal,
     along: Math.hypot(b.x - a.x, b.y - a.y) / 2,
     across: side ? Math.abs(offset) - Math.abs(shift) : null,
+    offset,
   };
 }
 
@@ -101,6 +125,16 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
 
   return {
     tool: options.tool,
+    mouseReach: strokeReach,
+    ...(options.roundWithShift ? {
+      shiftPoint(placed: readonly Point[], _pointer: Point, { toX, toY, fromXY }: DrawingTransformProjection) {
+        const [a, b] = projectPoints(placed, toX, toY);
+        if (!a || !b) return null;
+        const { center, normal, along } = axisShape(a, b);
+        const at = acrossFrom(center, normal, along);
+        return fromXY(at.x, at.y);
+      },
+    } : {}),
     previewHandles: options.previewHandles,
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const shape = project(d, proj.toX, proj.toY);
@@ -112,17 +146,14 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
         g.lineWidth = options.axisWidth(d);
         g.moveTo(shape.a.x, shape.a.y);
         g.lineTo(shape.b.x, shape.b.y);
+        strokeCurrentPath(g, d.lineStyle);
       } else {
+        const fill = () => fillCurrentPath(g, shapeFill(d), resolveDrawingProperty(d, "opacity") ?? 0.2);
         options.trace(g, shape);
-        const fill = shapeFill(d);
-        if (fill) {
-          g.globalAlpha = d.opacity ?? 0.3;
-          g.fillStyle = fill;
-          g.fill();
-          g.globalAlpha = 1;
-        }
+        if (!options.oneSided) fill();
+        strokeCurrentPath(g, d.lineStyle, options.oneSided ? "butt" : undefined);
+        if (options.oneSided) fill();
       }
-      strokeCurrentPath(g, d.lineStyle);
       g.restore();
       const { across } = shape;
       if (across != null) {
@@ -144,8 +175,12 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
           ? [{ drawing: d, target: `p${index}` as const, anchorIndex: index, distance }]
           : [];
       });
-      const distance = options.outlineDistance(shape, { x: px, y: py });
-      if (distance < TOL) hits.push({ drawing: d, target: "body", distance });
+      const at = { x: px, y: py };
+      const distance = options.outlineDistance(shape, at);
+      const round = shape.across == null ? undefined : options.circleDistance?.(shape, at);
+      // On the line itself it is always hit, however flat the shape.
+      const reach = round === undefined ? undefined : round <= LINE_REACH ? distance : 1;
+      if (distance < TOL || reach === distance) hits.push({ drawing: d, target: "body", distance, reach });
       return hits;
     },
     isInside(d, px, py, toX, toY) {
@@ -166,7 +201,11 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
       const a = index === 0 ? at : shape.a;
       const b = index === 1 ? at : shape.b;
       const normal = axisNormal(a, b);
-      const width = index > 1 ? Math.abs(offsetAcross(a, normal, at)) : shape.across ?? 0;
+      const reach = index > 1 ? offsetAcross(a, normal, at) : shape.offset;
+      const isRound = options.roundWithShift && index < 2 && context?.constrained;
+      const width = isRound
+        ? axisShape(a, b).along
+        : options.oneSided ? reach : index > 1 ? Math.abs(reach) : shape.across ?? 0;
       const store = (point: XY, fallback: Point) => projection.fromXY(point.x, point.y) ?? fallback;
       if (drawing && options.widthFromSide?.(drawing)) {
         return [
@@ -175,7 +214,7 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
           store(acrossFrom(b, normal, width), points[2] ?? pointer),
         ];
       }
-      if (index > 1) return [points[0], points[1], pointer];
+      if (index > 1 && options.freeSidePoint) return [points[0], points[1], pointer];
       const ends = points.slice(0, 2).map((point, end) => (end === index ? pointer : point));
       return points[2]
         ? [...ends, store(acrossFrom(midpoint(a, b), normal, width), points[2])]

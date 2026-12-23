@@ -66,7 +66,7 @@ test("Arrow marker: pointed tail, filled and outlined in one colour with round c
     scene.strokes.map(({ ops: path, color, width, cap, dash }) => ({ path, color, width, cap, dash })),
     [{ path: ops, color: "#1e53e5", width: 5, cap: "round", dash: [] }],
   );
-  assert.deepEqual(scene.handles, [[100, 300, 5.5], [500, 300, 5.5]]);
+  assert.deepEqual(scene.handles, [[100.5, 300.5, 5.5], [500.5, 300.5, 5.5]]);
 });
 
 test("Arrow marker never gets shorter than 22px: the tail backs away from the tip", () => {
@@ -213,9 +213,9 @@ test("arrow heads of Path, Brush and Curve: how far out, and which way", () => {
   assert.equal(last("brush", straight, 4).ops, "M442,320 L462,300 L442,280");
   assert.equal(last("arrow", [[300, 300], [460, 300]], 4).ops, "M440,320 L460,300 L440,280");
   // The curve's head follows its tangent, whatever the width, and stays round.
-  const curved = last("doubleCurve", [[300, 400], [217, 243], [540, 456], [460, 300]], 4, { lineStyle: "dashed" });
+  const curved = last("doubleCurve", [[300, 400], [460, 300], [217, 243], [540, 456]], 4, { lineStyle: "dashed" });
   const [, a, tip, b] = /M(.+) L(.+) L(.+)/.exec(curved.ops)!.map((part) => part.split(",").map(Number));
   assert.deepEqual([tip, curved.cap], [[460, 300], "round"]);
   const back = [(a[0] + b[0]) / 2 - tip[0], (a[1] + b[1]) / 2 - tip[1]];
-  assert.ok(Math.abs(Math.atan2(back[1], back[0]) - Math.atan2(156, 80)) < 0.02, String(back));
+  assert.ok(Math.abs(Math.atan2(back[1], back[0]) - Math.atan2(170.25, 140.75)) < 0.02, String(back));
 });

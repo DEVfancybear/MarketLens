@@ -33,20 +33,38 @@ const HUGE_SPAN = 100000;
 export function constrainPointTo45Degrees(
   around: Point,
   point: Point,
-  { toX, toY, fromXY }: DrawingTransformProjection,
+  projection: DrawingTransformProjection,
 ): Point {
-  const a = projectPoint(around, toX, toY);
-  const p = projectPoint(point, toX, toY);
+  const a = projectPoint(around, projection.toX, projection.toY);
+  const p = projectPoint(point, projection.toX, projection.toY);
   if (!a || !p) return point;
   const dx = p.x - a.x;
   const dy = p.y - a.y;
   const step = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
   if (step % 4 === 0) return { time: point.time, price: around.price };
   if (step % 2 === 0) return { time: around.time, price: point.price };
-  const bar = fromXY(a.x + Math.sign(dx) * Math.hypot(dx, dy) * Math.SQRT1_2, a.y);
+  return onDiagonal(a, p, Math.hypot(dx, dy) * Math.SQRT1_2, projection) ?? point;
+}
+
+/** The corner of the square on `around` that the pointer asks for: its longer side counts, on a bar. */
+export function squareCorner(
+  around: Point,
+  point: Point,
+  projection: DrawingTransformProjection,
+): Point | null {
+  const a = projectPoint(around, projection.toX, projection.toY);
+  const p = projectPoint(point, projection.toX, projection.toY);
+  return a && p && onDiagonal(a, p, Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)), projection);
+}
+
+/** `side` px away from `a` both ways, towards `p`, with the bar deciding what `side` becomes. */
+function onDiagonal(a: XY, p: XY, side: number, { toX, fromXY }: DrawingTransformProjection): Point | null {
+  const bar = fromXY(a.x + (p.x < a.x ? -side : side), a.y, true);
   const x = bar && toX(bar.time);
-  const on = x == null ? null : fromXY(x, a.y + Math.sign(dy) * Math.abs(x - a.x));
-  return on && bar ? { time: bar.time, price: on.price } : point;
+  if (x == null) return null;
+  const reach = Math.abs(x - a.x);
+  const level = fromXY(x, a.y + (p.y < a.y ? -reach : reach));
+  return level && { time: bar!.time, price: level.price };
 }
 
 export function projectPoint(

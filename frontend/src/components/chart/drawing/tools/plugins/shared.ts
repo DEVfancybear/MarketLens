@@ -97,10 +97,10 @@ export function fillQuad(g: CanvasRenderingContext2D, first: Segment, second: Se
 }
 
 /** Strokes the current path the way TradingView joins lines: round corners. */
-export function strokeCurrentPath(g: CanvasRenderingContext2D, style?: string) {
+export function strokeCurrentPath(g: CanvasRenderingContext2D, style?: string, cap = lineCapOf(style)) {
   g.save();
   g.lineJoin = "round";
-  g.lineCap = lineCapOf(style);
+  g.lineCap = cap;
   g.stroke();
   g.restore();
 }
@@ -271,8 +271,13 @@ export function setDraggedHandle(at: ScreenPoint | null) {
   draggedHandle = at;
 }
 /** The small ring marks a drawing that only moves: it has no grip of its own. */
-const isGripAt = (handle: Handle, at: ScreenPoint) =>
-  handle.shape !== "small" && Math.abs(handle.x - at.x) < 1 && Math.abs(handle.y - at.y) < 1;
+function isGripAt(handle: Handle, at: ScreenPoint) {
+  const { x, y } = onPixel(at);
+  return handle.shape !== "small" && Math.abs(handle.x - x) < 1 && Math.abs(handle.y - y) < 1;
+}
+
+/** TradingView puts every handle on the middle of a pixel, whatever the line under it does. */
+const onPixel = ({ x, y }: ScreenPoint): ScreenPoint => ({ x: Math.round(x) + 0.5, y: Math.round(y) + 0.5 });
 
 /**
  * Anchor handle: a ring on a disc of the pane colour, 13px across. TradingView
@@ -301,11 +306,12 @@ function paintHandle(g: CanvasRenderingContext2D, { x, y, shape }: Handle, ring:
 
 function traceHandle(g: CanvasRenderingContext2D, { x, y, shape }: Handle, size: number) {
   const half = size / 2;
-  if (shape === "square") g.roundRect(x - half, y - half, size, size, Math.max(0, half - 3));
+  if (shape === "square") g.roundRect(x - half, y - half, size, size, Math.max(0, half - 2.25));
   else g.arc(x, y, half, 0, Math.PI * 2);
 }
 
-function addHandle(g: CanvasRenderingContext2D, handle: Handle) {
+function addHandle(g: CanvasRenderingContext2D, at: Handle) {
+  const handle: Handle = { ...onPixel(at), shape: at.shape };
   if (draggedHandle && isGripAt(handle, draggedHandle)) return;
   if (collected) collected.push(handle);
   else paintHandle(g, handle, 2);
@@ -369,9 +375,9 @@ export function handle(
   addHandle(g, { x, y, shape: "round" });
 }
 
-/** Handle of a drawing that only moves (Arrow marks), on whole pixels. */
+/** Handle of a drawing that only moves (Arrow marks, brush strokes). */
 export function smallHandle(g: CanvasRenderingContext2D, x: number, y: number) {
-  addHandle(g, { x: Math.round(x) + 0.5, y: Math.round(y) + 0.5, shape: "small" });
+  addHandle(g, { x, y, shape: "small" });
 }
 
 /** Rounded-square handle for constrained (single-axis / offset) resizing. */

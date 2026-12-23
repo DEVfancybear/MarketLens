@@ -21,14 +21,14 @@ const hovered = (target: Drawing) =>
 
 test("a hovered drawing shows its own handles with a thin ring and nothing else", () => {
   const cases: [DrawingTool, (readonly [number, number])[], string[]][] = [
-    ["trendline", [[300, 400], [450, 300]], ["round 300,400", "round 450,300"]],
-    ["arrow", [[300, 400], [450, 300]], ["round 300,400", "round 450,300"]],
-    ["arrowMarker", [[300, 400], [450, 300]], ["round 300,400", "round 450,300"]],
+    ["trendline", [[300, 400], [450, 300]], ["round 300.5,400.5", "round 450.5,300.5"]],
+    ["arrow", [[300, 400], [450, 300]], ["round 300.5,400.5", "round 450.5,300.5"]],
+    ["arrowMarker", [[300, 400], [450, 300]], ["round 300.5,400.5", "round 450.5,300.5"]],
     ["arrowMarkUp", [[300, 300]], ["small 300.5,300.5"]],
-    ["circle", [[380, 350], [420, 350]], ["round 380,350", "round 420,350"]],
+    ["circle", [[380, 350], [420, 350]], ["round 380.5,350.5", "round 420.5,350.5"]],
     ["rectangle", [[300, 400], [450, 300]], [
-      "round 300,300", "round 300,400", "round 450,300", "round 450,400",
-      "square 300,350", "square 375,300", "square 375,400", "square 450,350",
+      "round 300.5,300.5", "round 300.5,400.5", "round 450.5,300.5", "round 450.5,400.5",
+      "square 300.5,350.5", "square 375.5,300.5", "square 375.5,400.5", "square 450.5,350.5",
     ]],
   ];
   for (const [tool, points, expected] of cases) {
@@ -40,7 +40,7 @@ test("a hovered drawing shows its own handles with a thin ring and nothing else"
 
 test("the selection keeps the 2px ring", () => {
   const scene = renderTool(drawing("trendline", [[300, 400], [450, 300]]), true);
-  assert.deepEqual(scene.handles, [[300, 400, 5.5], [450, 300, 5.5]]);
+  assert.deepEqual(scene.handles, [[300.5, 400.5, 5.5], [450.5, 300.5, 5.5]]);
   assert.deepEqual(scene.thinHandles, []);
 });
 
@@ -83,7 +83,7 @@ test("the handle under the pointer glows, the one being dragged is left out", ()
   const glow = (at: { x: number; y: number }) =>
     record((g) => paintHandleHalo(g, collectHandles(g, () => paint(g)), at)).fills;
   assert.deepEqual(glow({ x: 450, y: 300 }).map(({ color, alpha, ops }) => [color, alpha, ops]), [
-    ["#1e53e5", 0.2, "A450,300,9.5 Z A450,300,6.5"],
+    ["#1e53e5", 0.2, "A450.5,300.5,9.5 Z A450.5,300.5,6.5"],
   ]);
   assert.deepEqual(glow({ x: 400, y: 350 }), []);
 
@@ -91,7 +91,7 @@ test("the handle under the pointer glows, the one being dragged is left out", ()
   try {
     const scene = record((g) => paintHoverHandles(g, () => paint(g)));
     assert.equal(scene.thinHandles.length, 7);
-    assert.ok(!scene.thinHandles.includes("round 450,300"));
+    assert.ok(!scene.thinHandles.includes("round 450.5,300.5"));
     const mark = drawing("arrowMarkUp", [[450, 300]]);
     assert.equal(hovered(mark).thinHandles.length, 1, "Arrow marks keep theirs while they move");
   } finally {
@@ -114,7 +114,7 @@ test("choosing the bars of a data-driven tool shows thin grey guides only", () =
 test("Flat top/bottom: all round handles, its left one only once placed", () => {
   const shape = (tool: DrawingTool, creation?: "live") =>
     hovered({ ...drawing(tool, [[300, 400], [420, 300], [420, 380]]), _creation: creation } as Drawing).thinHandles;
-  assert.deepEqual(shape("flatTopBottom"), ["round 300,400", "round 420,300", "round 300,380", "round 420,380"]);
-  assert.deepEqual(shape("flatTopBottom", "live"), ["round 300,400", "round 420,300", "round 420,380"]);
-  assert.deepEqual(shape("disjointChannel", "live"), ["round 300,400", "round 420,300", "round 300,280", "square 420,380"]);
+  assert.deepEqual(shape("flatTopBottom"), ["round 300.5,400.5", "round 420.5,300.5", "round 300.5,380.5", "round 420.5,380.5"]);
+  assert.deepEqual(shape("flatTopBottom", "live"), ["round 300.5,400.5", "round 420.5,300.5", "round 420.5,380.5"]);
+  assert.deepEqual(shape("disjointChannel", "live"), ["round 300.5,400.5", "round 420.5,300.5", "round 300.5,280.5", "square 420.5,380.5"]);
 });

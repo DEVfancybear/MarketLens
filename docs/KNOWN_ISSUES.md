@@ -62,8 +62,9 @@ Last updated: 2026-12-22.
   account does not give one. v20 has no tick history, so alert backfill replays S5 bid/ask
   candles (open, extremes, close); 3m bars are built from M1; no market status (unknown).
 
-- Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
-  points derived; not measured reliably yet).
+- Shapes and Brushes (2026-12-23): with Shift on a Rectangle side handle, 12 px outward give 2 bars where TradingView gives 1, and
+  crossing the opposite side with Shift is not copied. Rotated rectangle keeps its third point elsewhere than TradingView after an
+  end was dragged; the picture is the same. The colour line and the width button of Highlighter's floating toolbar look different.
 
 - Drawing click zones (2026-12-22): the labels of Gann levels are not clickable (TradingView: they are).
 
@@ -254,10 +255,7 @@ Last updated: 2026-12-22.
 
 - Flat top/bottom and Disjoint channel share `textColor`/`fontSize`/`bold`/`italic` between the
   "Prices" row and the Text tab; TradingView keeps them separate.
-- Shapes (2026-12-03, pending by the user's decision): Double curve keeps a cubic through 4
-  anchors; TradingView's two-lobe geometry was not resolved. Curve stores [start, through, end],
-  so its Coordinates rows are ordered differently from TradingView's [start, end, through]. The
-  alert delete confirmation is covered by typecheck/unit suites only (no alert browser fixture).
+- The alert delete confirmation is covered by typecheck/unit suites only (no alert browser fixture).
 - Text "Anchor drawing": anchor positions are stored as fractions of the drawing canvas, so an
   anchored text moves proportionally when the pane is resized; TradingView's resize behaviour
   was not measured.
@@ -270,10 +268,7 @@ Last updated: 2026-12-22.
 - Level rows in drawing dialogs use a colour swatch plus a line-style button instead of
   TradingView's single colour-with-thickness control. Brush's Line row has the same split
   (colour swatch + width button, no style list).
-- Brush/Highlighter: TradingView's "smooth: 5" stroke smoothing is approximated by our
-  midpoint-quadratic curve plus 0.75 px point simplification (samples keep sub-bar time since
-  2026-12-03, so curves no longer staircase); creation-time axis bands are not drawn while the
-  stroke is being painted (not measured on TradingView).
+- Brush/Highlighter: axis bands are not drawn while the stroke is being painted (not measured on TradingView).
 - Drawing dialog Visibility tab (2026-12-11): rows, number boxes, slider and the 453 px dialog
   match tradingview.com, but there are no Ticks / Seconds / Ranges rows (the chart has no such
   intervals). Light-theme slider colours mirror the measured dark cold-gray steps (not measured).

@@ -26,9 +26,7 @@ import {
 import { copyDrawingToClipboard, drawingClipboard } from "../history/drawingClipboard";
 import { imageFileFromTransfer } from "../image/imageFile";
 import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
-import { applyCreationDerivedPoint } from "./creationDerivedPoints";
 import {
-  creationPointerProjection,
   transformPointerProjection,
   type PointerProjectionOptions,
 } from "./pointerProjection";
@@ -70,7 +68,6 @@ import {
   type DrawingNudgeDirection,
 } from "./drawingNudge";
 import { SelectionSession, type ClickedText } from "./SelectionSession";
-import { simplifyProjectedPoints } from "./FreeformSimplification";
 import { constrainPointTo45Degrees } from "../tools/plugins/lineGeometry";
 import {
   resolveDrawingCreationDefaults,
@@ -95,7 +92,12 @@ export {
   type Machine,
 } from "./machine";
 
-function shouldRecordContinuousPoint(
+/** A stroke begins this far from where it was pressed, both ways added up. */
+const STROKE_START_PX = 5;
+/** Its samples lie on bars, at least this far apart (TradingView, 2026-12-23). */
+const STROKE_STEP_PX = 2;
+
+function isStrokeStep(
   prev: Point | undefined,
   next: Point,
   toX: (time: number) => number | null,
@@ -107,7 +109,7 @@ function shouldRecordContinuousPoint(
   const x1 = toX(next.time);
   const y1 = toY(next.price);
   if (x0 == null || y0 == null || x1 == null || y1 == null) return true;
-  return Math.hypot(x1 - x0, y1 - y0) >= 2;
+  return Math.hypot(x1 - x0, y1 - y0) >= STROKE_STEP_PX;
 }
 
 function withPointerPressure(point: Point, event: PointerEvent): Point {
@@ -116,24 +118,18 @@ function withPointerPressure(point: Point, event: PointerEvent): Point {
     : point;
 }
 
-function coalescedPointerSamples(event: PointerEvent): readonly PointerEvent[] {
-  try {
-    const samples = event.getCoalescedEvents?.();
-    if (samples?.length) return samples;
-  } catch {
-    // Some embedded browsers expose the method without allowing it to run.
-  }
-  return [event];
-}
-
 /** A pressed mouse or pen: the chart gets no mouse moves then (the pointerdown was cancelled). */
 function leadsCrosshair(event: PointerEvent): boolean {
   return event.buttons !== 0 && event.pointerType !== "touch";
 }
 
 function latestPointerSample(event: PointerEvent): PointerEvent {
-  const samples = coalescedPointerSamples(event);
-  return samples[samples.length - 1] ?? event;
+  try {
+    return event.getCoalescedEvents?.().at(-1) ?? event;
+  } catch {
+    // Some embedded browsers expose the method without allowing it to run.
+    return event;
+  }
 }
 
 export interface PaneProjection {
@@ -307,36 +303,40 @@ export function useDrawingInteractionManager(
     (drawing: Drawing) => drawingCanvasToY(drawing, toY, panesRef.current?.()) ?? toY,
     [toY],
   );
-  /** Canvas px <-> time/price on the scale of a pane; times fall on bars unless `subBarTime`. */
+  /** Canvas px <-> time/price on the scale of a pane. */
   const paneTransform = useCallback(
-    (owner: string | undefined, options?: PointerProjectionOptions): DrawingTransformProjection => {
+    (owner: string | undefined): DrawingTransformProjection => {
       const pane = projectionFor(owner);
       return {
         toX,
         toY: pane.toY,
-        fromXY: (x, y) => {
+        fromXY: (x, y, onBar = false) => {
           const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
           return frame
-            ? pane.fromEvent({ clientX: frame.left + x, clientY: frame.top + y } as PointerEvent, options)
+            ? pane.fromEvent({ clientX: frame.left + x, clientY: frame.top + y } as PointerEvent, { subBarTime: !onBar })
             : null;
         },
+        paneTop: panesRef.current?.()?.space(owner)?.top ?? 0,
       };
     },
     [canvasRef, projectionFor, toX],
   );
-  /** The next point of a new drawing with Shift held, for the tools that turn in steps. */
+  /** The next point of a new drawing with Shift held. */
   const turned = useCallback(
     (session: CreationSession, point: Point, owner: string | undefined): Point => {
+      const projection = paneTransform(owner);
+      const shaped = getTool(session.tool)?.shiftPoint?.(session.points, point, projection);
+      if (shaped) return shaped;
       const next = session.points.length;
       const pivot = session.definition.angleAnchors?.find(([anchor]) => anchor === next)?.[1];
       const around = pivot === undefined ? undefined : session.points[pivot];
-      return around ? constrainPointTo45Degrees(around, point, paneTransform(owner)) : point;
+      return around ? constrainPointTo45Degrees(around, point, projection) : point;
     },
     [paneTransform],
   );
   const transformProjection = useCallback(
     (drawing: Drawing): DrawingTransformProjection => ({
-      ...paneTransform(drawingPaneOwner(drawing), { subBarTime: true }),
+      ...paneTransform(drawingPaneOwner(drawing)),
       toY: drawingToY(drawing),
     }),
     [drawingToY, paneTransform],
@@ -496,8 +496,9 @@ export function useDrawingInteractionManager(
       const session = creationSessionRef.current;
       if (!session) return;
       const owner = creationOwnerRef.current;
-      const placed = (points: Point[]) =>
-        getTool(session.tool)?.placePoints?.(points, paneTransform(owner, { subBarTime: true })) ?? points;
+      const adapter = getTool(session.tool);
+      const projection = paneTransform(owner);
+      const placed = (points: Point[]) => adapter?.placePoints?.(points, projection) ?? points;
       if (outcome.kind === "preview") {
         // Canvas reads machineRef directly. Publish only the transition into
         // Drawing; anchor-only previews stay off React's reconciliation path.
@@ -512,28 +513,8 @@ export function useDrawingInteractionManager(
       }
       if (outcome.kind === "commit") {
         const cur = getState();
-        const tolerance = session.definition.pointSimplificationTolerance;
-        const pane = projectionFor(owner);
-        const committedPoints = tolerance
-          ? simplifyProjectedPoints(outcome.points, toX, pane.toY, tolerance)
-          : placed(outcome.points);
-        const points = applyCreationDerivedPoint(
-          session.definition.creationDerivedPoint,
-          committedPoints,
-          (point) => {
-            const x = toX(point.time);
-            const y = pane.toY(point.price);
-            return x == null || y == null ? null : { x, y };
-          },
-          (screen) => {
-            const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
-            if (!rect) return null;
-            return pane.fromEvent(new PointerEvent("pointermove", {
-              clientX: rect.left + screen.x,
-              clientY: rect.top + screen.y,
-            }));
-          },
-        );
+        const clicked = placed(outcome.points);
+        const points = adapter?.completePoints?.(clicked, projection) ?? clicked;
         const defaults = resolveDrawingCreationDefaults(
           session.tool,
           cur.drawingToolPreferences.toolDefaults[session.tool],
@@ -555,7 +536,7 @@ export function useDrawingInteractionManager(
       }
       reset();
     },
-    [addDrawing, canvasRef, getState, paneTransform, patchMachine, projectionFor, reset, toX],
+    [addDrawing, getState, paneTransform, patchMachine, reset],
   );
   /** Puts the tool down. True when that finished a drawing (Path, Polyline). */
   const endCreation = useCallback(() => {
@@ -632,7 +613,7 @@ export function useDrawingInteractionManager(
         if (!target) return;
         owner = target.owner;
       }
-      const raw = projectionFor(owner).fromEvent(event, creationPointerProjection(definition));
+      const raw = projectionFor(owner).fromEvent(event);
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       if (!rawPoint || !current.ctxReady) return;
       creationOwnerRef.current = owner;
@@ -684,13 +665,11 @@ export function useDrawingInteractionManager(
       if (canDragCreate) {
         dragActiveRef.current = true;
         freezeChartRef.current?.(true);
-        if (definition.creationMode === "two-point") {
-          creationDragRef.current = createCreationDragState(
-            event.pointerId,
-            event.clientX,
-            event.clientY,
-          );
-        }
+        creationDragRef.current = createCreationDragState(
+          event.pointerId,
+          event.clientX,
+          event.clientY,
+        );
       }
       const downOutcome = session.pointerDown({
         point,
@@ -771,24 +750,21 @@ export function useDrawingInteractionManager(
 
       event.preventDefault();
       event.stopPropagation();
-      const accepted: Point[] = [];
-      let previous = session.points[session.points.length - 1];
-      const projection = creationPointerProjection(session.definition);
-      const owner = creationOwnerRef.current;
-      const pane = projectionFor(owner);
-      const onBar = leadsCrosshair(event) ? pane.fromEvent(event) : null;
-      if (onBar) followPointerRef.current?.(onBar, owner, event);
-      for (const sample of coalescedPointerSamples(event)) {
-        // The magnet catches where a stroke begins, not the stroke (TradingView).
-        const raw = pane.fromEvent(sample, projection);
-        const point = raw ? withPointerPressure(raw, sample) : null;
-        if (!point || !shouldRecordContinuousPoint(previous, point, toX, pane.toY)) continue;
-        accepted.push(point);
-        previous = point;
-      }
-      if (accepted.length > 0) {
-        applyCreationOutcome(session.pointerMoveBatch(accepted));
-      }
+      const step = strokeStep(session, event);
+      if (step.point && leadsCrosshair(event)) followPointerRef.current?.(step.point, creationOwnerRef.current, event);
+      if (step.point && step.counts) applyCreationOutcome(session.pointerMove(step.point));
+    };
+
+    /** Where a freehand stroke is now, and whether that adds a point to it. */
+    const strokeStep = (session: CreationSession, event: PointerEvent) => {
+      const pane = projectionFor(creationOwnerRef.current);
+      // The magnet catches where a stroke begins, not the stroke (TradingView).
+      const raw = pane.fromEvent(event);
+      const point = raw ? withPointerPressure(raw, event) : undefined;
+      const press = creationDragRef.current;
+      const begun = session.points.length > 1 || !press ||
+        Math.abs(event.clientX - press.startX) + Math.abs(event.clientY - press.startY) >= STROKE_START_PX;
+      return { point, counts: !!point && begun && isStrokeStep(session.points.at(-1), point, toX, pane.toY) };
     };
 
     const handleUp = (event: PointerEvent) => {
@@ -843,12 +819,8 @@ export function useDrawingInteractionManager(
       }
       event.preventDefault();
       event.stopPropagation();
-      const pane = projectionFor(creationOwnerRef.current);
-      const raw = pane.fromEvent(event, creationPointerProjection(session.definition));
-      const point = raw ? withPointerPressure(raw, event) : null;
-      const previous = session.points[session.points.length - 1];
-      const accept = !!point && shouldRecordContinuousPoint(previous, point, toX, pane.toY);
-      applyCreationOutcome(session.pointerUp(point ?? undefined, accept));
+      const step = strokeStep(session, event);
+      applyCreationOutcome(session.pointerUp(step.point, step.counts));
     };
 
     const handleCancel = () => {
@@ -1144,7 +1116,7 @@ export function useDrawingInteractionManager(
       }
       const multiMap = livePointsWorkRef.current;
       multiMap.clear();
-      for (const [id, points] of session.update(p)) {
+      for (const [id, points] of session.update(p, e.shiftKey)) {
         multiMap.set(id, points);
       }
       livePointsRef.current = multiMap;
@@ -1488,9 +1460,9 @@ export function useDrawingInteractionManager(
       // Ctrl+V is handled by the `paste` event below: preventing the key
       // here would stop the browser from delivering a clipboard picture.
       if (e.key === "v" && (e.ctrlKey || e.metaKey) && !e.shiftKey) return;
+      // Selection and tool belong to the page's shortcuts (useHotkeys).
       if (e.key === "Escape") {
         reset();
-        setActiveTool("crosshair");
         return;
       }
       if (e.key === "a" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {

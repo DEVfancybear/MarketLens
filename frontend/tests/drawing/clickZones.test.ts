@@ -51,7 +51,7 @@ test("the chart pans under a fill, its outline moves the drawing", () => {
     ["ellipse", [A, B, C], [360, 350], [437, 330]],
     ["triangle", [A, B, C], [390, 360], [360, 350]],
     ["arc", [[300, 380], [440, 380], [370, 300]], [370, 350], [320, 340]],
-    ["curve", [[300, 380], [370, 340], [440, 380]], [370, 365], [335, 350], { fillColor: "#2962ff", channelBackground: true }],
+    ["curve", [[300, 380], [440, 380], [370, 340]], [370, 365], [335, 350], { fillColor: "#2962ff", channelBackground: true }],
     ["polyline", [A, B, C, A], [390, 360], [360, 350]],
     ["brush", [A, [330, 340], [370, 320], B, C], [380, 350], [315, 370], { fillColor: "#2962ff", channelBackground: true }],
     ["channel", [A, B, [300, 480]], [340, 390], [360, 350]],
@@ -116,4 +116,33 @@ test("text in a shape is clickable, the fill around it is not", () => {
     assert.equal(press(target, [360, 352], "mouse", texts), "body", target.tool);
     assert.equal(press(target, [360, 370], "mouse", texts), null, target.tool);
   }
+});
+
+// First and last pixel of TradingView's hits beside the handles, with lines of
+// 2 and 10 px (charting library, 2026-12-23).
+test("shapes are hit 3px from their outline, paths all over their line", () => {
+  const across = (target: Drawing, x: number, from: number, to: number) => {
+    const hits = Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((y) => press(target, [x, y]) === "body");
+    return [hits[0] ?? 0, hits.at(-1) ?? 0];
+  };
+  const wide = { lineWidth: 10 };
+  for (const extra of [{}, wide]) {
+    assert.deepEqual(across(drawing("rectangle", [A, [500, 280]], extra), 430, 260, 300), [277, 283]);
+    assert.deepEqual(across(drawing("triangle", [A, [500, 400], [400, 200]], extra), 430, 390, 410), [397, 403]);
+    assert.deepEqual(across(drawing("circle", [[400, 340], [500, 340]], extra), 400, 230, 250), [237, 243]);
+    assert.deepEqual(across(drawing("curve", [A, [500, 400], [400, 340]], extra), 414, 325, 355), [339, 344]);
+  }
+  const path = (extra: Partial<Drawing>) => across(drawing("path", [A, [500, 400]], extra), 400, 380, 420);
+  assert.deepEqual(path({}), [397, 403]);
+  assert.deepEqual(path(wide), [395, 405]);
+  assert.deepEqual(across(drawing("highlighter", [A, [350, 400], [500, 400]]), 400, 380, 420), [390, 410]);
+  // Measured where an Arc and an Ellipse are still the circle they are stretched from.
+  const arc = (height: number) => {
+    const [first, last] = across(drawing("arc", [[300, 350], [500, 350], [400, 350 - height]]), 370, 0, 350);
+    return last - first + 1;
+  };
+  assert.ok(arc(10) <= 3, String(arc(10)));
+  assert.ok(arc(120) >= 24 && arc(120) <= 30, String(arc(120)));
+  const thin = across(drawing("ellipse", [[300, 350], [500, 350], [400, 380]]), 360, 365, 390);
+  assert.ok(thin[1] - thin[0] <= 2, String(thin));
 });

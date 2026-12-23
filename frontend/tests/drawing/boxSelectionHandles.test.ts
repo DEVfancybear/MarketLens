@@ -64,8 +64,8 @@ test("rectangle corner handles resize two axes and edge handles resize one", () 
       { time: 5, price: 40 },
     ),
     [
-      { time: 5, price: 40 },
-      { time: 30, price: 10 },
+      { time: 5, price: 10 },
+      { time: 30, price: 40 },
     ],
   );
 
@@ -76,8 +76,8 @@ test("rectangle corner handles resize two axes and edge handles resize one", () 
       { time: 999, price: 40 },
     ),
     [
-      { time: 10, price: 40 },
-      { time: 30, price: 10 },
+      { time: 10, price: 10 },
+      { time: 30, price: 40 },
     ],
     "top edge changes price without changing time",
   );
@@ -89,8 +89,8 @@ test("rectangle corner handles resize two axes and edge handles resize one", () 
       { time: 40, price: 999 },
     ),
     [
-      { time: 10, price: 30 },
-      { time: 40, price: 10 },
+      { time: 10, price: 10 },
+      { time: 40, price: 30 },
     ],
     "right edge changes time without changing price",
   );
@@ -104,8 +104,31 @@ test("rectangle handles can cross the opposite edge without invalid geometry", (
       { time: 40, price: 5 },
     ),
     [
-      { time: 30, price: 10 },
-      { time: 40, price: 5 },
+      { time: 40, price: 10 },
+      { time: 30, price: 5 },
     ],
+    "each point keeps its side of the box (TradingView, 2026-12-23)",
   );
+});
+
+// Shift on the handles, measured on TradingView's charting library 2026-12-23.
+test("Shift keeps a dragged corner square and grows the box around a dragged side", () => {
+  const box = [{ time: 303, price: -400 }, { time: 483, price: -280 }];
+  const drag = (handle: number, x: number, y: number) =>
+    moveBoxSelectionAnchor(box, handle, { time: x, price: -y }, {
+      constrained: true,
+      barSpacing: 6,
+      projection: {
+        toX: (time) => time,
+        toY: (price) => -price,
+        fromXY: (px, y, onBar) => ({ time: onBar ? Math.round((px - 3) / 6) * 6 + 3 : px, price: -y }),
+        paneTop: 0,
+      },
+    }).map(({ time, price }) => [time, -price]);
+  // The longer way decides: 240 across, so 240 up.
+  assert.deepEqual(drag(BOX_HANDLES.TOP_RIGHT, 543, 300), [[303, 400], [543, 160]]);
+  // Sideways: 60 px wider is 60 px higher, half of it on each side.
+  assert.deepEqual(drag(BOX_HANDLES.RIGHT_CENTER, 543, 999), [[303, 430], [543, 250]]);
+  // Up: 60 px higher is 60 px further out at both ends.
+  assert.deepEqual(drag(BOX_HANDLES.TOP_CENTER, 0, 220), [[243, 400], [543, 220]]);
 });

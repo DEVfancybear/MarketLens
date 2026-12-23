@@ -159,7 +159,8 @@ test("researched point counts and special interactions remain explicit", () => {
     rotatedRect: 3,
     triangle: 3,
     arc: 3,
-    doubleCurve: 4,
+    // Two clicks; the tool adds the other two points.
+    doubleCurve: 2,
     priceNote: 2,
     pin: 1,
   } as const;

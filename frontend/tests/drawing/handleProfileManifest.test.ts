@@ -10,8 +10,8 @@ import {
 const SPECIAL_HANDLE_PROFILES: Partial<Record<DrawingTool, DrawingHandleProfile>> = {
   vertical: "none",
   text: "none",
-  brush: "endpoints",
-  highlighter: "endpoints",
+  brush: "none",
+  highlighter: "none",
   long: "position-6",
   short: "position-6",
   rectangle: "rect-8",

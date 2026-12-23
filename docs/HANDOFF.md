@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-23.
 
+## Shapes and Brushes like TradingView (2026-12-23)
+
+User: do these two tool groups with the same steps as the earlier ones. All 12 tools of the two menus were compared.
+
+- Curve and Double curve (`openCurve.ts`): two clicks, the other points are added by `completePoints` for preview and commit. Points are stored
+  [start, end, through…] as TradingView does; `pointOrder: "ends-first"` marks new drawings, older ones keep order and picture.
+- Arc and Ellipse share `axisShape.ts`; with Shift an axis end of an Ellipse gives a circle. Rectangle and Circle follow the pixel rules and
+  the point roles of TradingView (`boxSelectionHandles.ts`).
+- Brush and Highlighter: manifest `staysActive` keeps them in hand, a click leaves a dot, `strokeSmoothing: "average"` marks strokes with
+  TradingView's smoothing. Older strokes keep their picture. Pen pressure stays, TradingView has none.
+- Escape first deselects, a second one puts the tool down, for every tool (`useHotkeys`). The page attaches its shortcuts once, in
+  `Terminal`; it did so twice, which only did no harm because both added the same function.
+- Every tool: handles stand on half pixels, a handle is hit within 7.7 px. Click reach per tool: `mouseReach`.
+- 12 icons drawn again; the group's button starts with Brush.
+- Tests: `tests/drawing/{openCurves,axisShapes,pressureStroke,boxSelectionHandles,clickZones}.test.ts`,
+  `tests/browser/{drawingInteractions,tradeHotkey}.spec.ts`. Measured numbers: lessons, `tradingview-parity.md`, "Measured Shapes and Brushes".
+- Left as it is: see KNOWN_ISSUES, "Shapes and Brushes".
+- Next: Annotations and Icons are the groups not compared yet.
+
 ## Polylines in a fast Replay, bars flattened by labels in a low pane (2026-12-23)
 
 Found while Replay was tried signed in on production with one script that has all marks, polylines and `fillgaps` (BTCUSDT.P 5m). Page only,

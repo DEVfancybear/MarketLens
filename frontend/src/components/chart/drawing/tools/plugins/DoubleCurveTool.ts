@@ -1,88 +1,22 @@
 /**
- * DoubleCurveTool - TradingView-style 4-point double (S) curve.
- *
- *   points[0] = start, points[1] & points[2] = control points, points[3] = end.
- *
- * Rendered as a cubic Bezier. The two control points create the characteristic
- * S-shape. Before all 4 points are placed it previews as a polyline.
- * Background, Arrow ends and Extend (the cubic continues past its ends) follow
- * TradingView's Double curve dialog; see `renderOpenCurve`.
+ * Double curve: an S through two points between its ends. TradingView weighs
+ * the chord's middle 0.66 and 1.34 from the corner of the pane, so the same
+ * two clicks bend a little differently elsewhere on the chart (2026-12-23).
+ * Until then the tool took four clicks for a cubic with two control points.
  */
-import type { Drawing } from "@/types";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import type { Projector } from "../../drawingRenderer";
-import {
-  type DrawingToolPlugin,
-  registerTool,
-  defaultMovePoints,
-} from "../ToolRegistry";
-import { handle, shapeFill } from "./shared";
-import { renderOpenCurve } from "./openCurve";
-import {
-  anchorHits,
-  anchorsFromProjected,
-  boundsFromPoints,
-  cubicAt,
-  curveBodyHits,
-  curveExtendOf,
-  projectPoints,
-  sampleParametricCurve,
-  strokeHitTolerance,
-  visiblePoints,
-  type XY,
-} from "./shapeGeometry";
+import { registerTool } from "../ToolRegistry";
+import { createOpenCurveTool } from "./openCurve";
+import { curveThrough, midpoint, type Bezier } from "./shapeGeometry";
 
-/** Pane-independent extent for hit testing and culling extended curves. */
-const HIT_BOUNDS = { width: 4096, height: 4096 };
-
-function doubleCurveGeometry(d: Drawing, points: XY[], bounds: { width: number; height: number }) {
-  if (points.length < 4) return { samples: points, body: points };
-  return sampleParametricCurve(
-    cubicAt(points[0], points[1], points[2], points[3]),
-    bounds,
-    curveExtendOf(d.extend),
-  );
-}
-
-const plugin: DrawingToolPlugin = {
+registerTool(createOpenCurveTool({
   tool: "doubleCurve",
-  minPoints: 2,
-  maxPoints: 4,
-  render(
-    g: CanvasRenderingContext2D,
-    d: Drawing,
-    proj: Projector,
-    selected: boolean,
-  ) {
-    const pts = visiblePoints(projectPoints(d.points, proj.toX, proj.toY));
-    if (pts.length < 2) return;
-    renderOpenCurve(g, d, doubleCurveGeometry(d, pts, proj));
-    if (selected) pts.forEach((p) => handle(g, p.x, p.y, d.color));
-  },
-  hitTest(
-    d: Drawing,
-    px: number,
-    py: number,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): HitResult[] {
-    const projected = projectPoints(d.points, toX, toY);
-    const { samples } = doubleCurveGeometry(d, visiblePoints(projected), HIT_BOUNDS);
+  between(a, b) {
+    const middle = midpoint(a, b);
+    const aside = { x: -0.15 * (b.y - a.y), y: 0.15 * (b.x - a.x) };
     return [
-      ...anchorHits(d, projected, px, py),
-      ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
+      { x: 0.66 * middle.x + aside.x, y: 0.66 * middle.y + aside.y },
+      { x: 1.34 * middle.x - aside.x, y: 1.34 * middle.y - aside.y },
     ];
   },
-  movePoints: defaultMovePoints,
-  getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-    return anchorsFromProjected(projectPoints(d.points, toX, toY));
-  },
-  boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-    return boundsFromPoints(
-      doubleCurveGeometry(d, visiblePoints(projectPoints(d.points, toX, toY)), HIT_BOUNDS).samples,
-      Math.max(1, (d.lineWidth ?? 1.5) / 2),
-    );
-  },
-};
-
-registerTool(plugin);
+  legacyCurve: (points) => (points.length === 4 ? [points as unknown as Bezier] : curveThrough(points)),
+}));

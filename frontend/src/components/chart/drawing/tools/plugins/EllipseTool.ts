@@ -1,13 +1,7 @@
 /** Ellipse: one axis from end to end, then half the length of the other. */
 import { registerTool } from "../ToolRegistry";
-import { acrossFrom, createAxisShapeTool, type AxisShape } from "./axisShape";
+import { acrossFrom, createAxisShapeTool, onAxes, type AxisShape } from "./axisShape";
 import { ellipseDistance, type XY } from "./shapeGeometry";
-
-/** A point as distances along and across the axis, from the centre. */
-const onAxes = ({ center, normal }: AxisShape, at: XY): XY => {
-  const dx = at.x - center.x, dy = at.y - center.y;
-  return { x: dx * normal.y - dy * normal.x, y: dx * normal.x + dy * normal.y };
-};
 
 /** Direction of the axis on screen (its normal is a quarter turn from it). */
 const axisAngle = ({ normal }: AxisShape) => Math.atan2(-normal.x, normal.y);
@@ -27,6 +21,10 @@ registerTool({
       const { x, y } = onAxes(shape, at);
       return ellipseDistance(x, y, shape.along, shape.across ?? 0);
     },
+    circleDistance(shape, at) {
+      const { x, y } = onAxes(shape, at);
+      return Math.abs(Math.hypot(x, (y * shape.along) / (shape.across || 1)) - shape.along);
+    },
     contains(shape, at) {
       const { x, y } = onAxes(shape, at);
       return !!shape.across && Math.hypot(x / shape.along, y / shape.across) <= 1;
@@ -42,6 +40,7 @@ registerTool({
       ];
     },
     axisWidth: (d) => d.lineWidth,
+    roundWithShift: true,
   }),
   minPoints: 3,
   maxPoints: 3,

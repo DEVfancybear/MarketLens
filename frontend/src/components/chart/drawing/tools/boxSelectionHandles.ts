@@ -6,7 +6,11 @@ import type {
 import {
   HANDLE_RADIUS,
   type Anchor,
+  type DrawingAdapterInteractionContext,
+  type DrawingTransformProjection,
 } from "./ToolRegistry";
+import { squareCorner } from "./plugins/lineGeometry";
+import { projectPoints } from "./plugins/shapeGeometry";
 
 /**
  * Virtual selection handles for a two-point axis-aligned box.
@@ -135,73 +139,82 @@ export function boxSelectionAnchorHits(
   });
 }
 
+/** The sides each handle moves. */
+const HANDLE_SIDES: Readonly<Record<BoxHandleIndex, { x?: "left" | "right"; y?: "top" | "bottom" }>> = {
+  [BOX_HANDLES.TOP_LEFT]: { x: "left", y: "top" },
+  [BOX_HANDLES.TOP_CENTER]: { y: "top" },
+  [BOX_HANDLES.TOP_RIGHT]: { x: "right", y: "top" },
+  [BOX_HANDLES.RIGHT_CENTER]: { x: "right" },
+  [BOX_HANDLES.BOTTOM_RIGHT]: { x: "right", y: "bottom" },
+  [BOX_HANDLES.BOTTOM_CENTER]: { y: "bottom" },
+  [BOX_HANDLES.BOTTOM_LEFT]: { x: "left", y: "bottom" },
+  [BOX_HANDLES.LEFT_CENTER]: { x: "left" },
+};
+
 /**
- * Resize a two-point box through one of its eight virtual handles.
- *
- * Corner handles update time and price. Edge-center handles update exactly one
- * dimension. Crossing the opposite edge flips the normalized box instead of
- * producing a negative or stuck geometry.
+ * Resize a two-point box through one of its eight handles: a corner moves two
+ * of its sides, a middle one. Each point keeps the sides it had when the drag
+ * began (TradingView, 2026-12-23), also when a side crosses the one opposite.
  */
 export function moveBoxSelectionAnchor(
   originalPoints: Point[],
   anchorIndex: number,
   pointer: Point,
+  context?: DrawingAdapterInteractionContext,
 ): Point[] {
-  const first = originalPoints[0];
-  const second = originalPoints[1];
-  if (!first || !second || !Number.isFinite(pointer.time) || !Number.isFinite(pointer.price)) {
-    return originalPoints.map((point) => ({ ...point }));
+  const [first, second] = originalPoints;
+  const sides = HANDLE_SIDES[anchorIndex as BoxHandleIndex];
+  const points = originalPoints.map((point) => ({ ...point }));
+  if (!first || !second || !sides || !Number.isFinite(pointer.time) || !Number.isFinite(pointer.price)) return points;
+  // Which of the two points lies on the side that moves; the other one is opposite.
+  const x = sides.x && ((sides.x === "left") === (first.time <= second.time) ? 0 : 1);
+  const y = sides.y && ((sides.y === "top") === (first.price >= second.price) ? 0 : 1);
+  const projection = context?.constrained ? context.projection : undefined;
+  const at = projection && x !== undefined && y !== undefined
+    ? squareCorner({ time: points[1 - x].time, price: points[1 - y].price }, pointer, projection) ?? pointer
+    : pointer;
+  if (x !== undefined) points[x].time = at.time;
+  if (y !== undefined) points[y].price = at.price;
+  if (!projection || (x !== undefined && y !== undefined)) return points;
+  return growAcross(originalPoints, points, y, projection, context?.barSpacing) ?? points;
+}
+
+/**
+ * Shift on a middle handle: the box also grows the other way, to both sides
+ * (TradingView). Dragged sideways it gets as much higher as it gets wider;
+ * dragged up or down (`side`: the point that moves) each end moves as far as
+ * that, in whole bars.
+ */
+function growAcross(
+  before: readonly Point[],
+  after: readonly Point[],
+  side: 0 | 1 | undefined,
+  { toX, toY, fromXY }: DrawingTransformProjection,
+  barSpacing = 1,
+): Point[] | null {
+  const from = projectPoints(before.slice(0, 2), toX, toY);
+  const to = projectPoints(after.slice(0, 2), toX, toY);
+  const [a, b] = from;
+  const [c, d] = to;
+  if (!a || !b || !c || !d) return null;
+  const size = { x: Math.abs(b.x - a.x), y: Math.abs(b.y - a.y) };
+  /** The y or x of a point, moved away from the other one. */
+  const pushed = (axis: "x" | "y", index: number, by: number) => {
+    const [own, other] = index ? [b, a] : [a, b];
+    return own[axis] + (Math.sign(own[axis] - other[axis]) || (index ? 1 : -1)) * Math.max(by, -size[axis] / 2);
+  };
+  const next = after.map((point) => ({ ...point }));
+  for (const index of [0, 1] as const) {
+    if (side === undefined) {
+      const level = fromXY(from[index]!.x, pushed("y", index, (Math.abs(d.x - c.x) - size.x) / 2));
+      if (level) next[index].price = level.price;
+      continue;
+    }
+    const reach = Math.trunc((Math.abs(d.y - c.y) - size.y) / barSpacing) * barSpacing;
+    const bar = fromXY(pushed("x", index, reach), from[index]!.y, true);
+    if (bar) next[index].time = bar.time;
+    const level = index === side && fromXY(from[index]!.x, pushed("y", index, reach));
+    if (level) next[index].price = level.price;
   }
-
-  let left = Math.min(first.time, second.time);
-  let right = Math.max(first.time, second.time);
-  let top = Math.max(first.price, second.price);
-  let bottom = Math.min(first.price, second.price);
-
-  switch (anchorIndex as BoxHandleIndex) {
-    case BOX_HANDLES.TOP_LEFT:
-      left = pointer.time;
-      top = pointer.price;
-      break;
-    case BOX_HANDLES.TOP_CENTER:
-      top = pointer.price;
-      break;
-    case BOX_HANDLES.TOP_RIGHT:
-      right = pointer.time;
-      top = pointer.price;
-      break;
-    case BOX_HANDLES.RIGHT_CENTER:
-      right = pointer.time;
-      break;
-    case BOX_HANDLES.BOTTOM_RIGHT:
-      right = pointer.time;
-      bottom = pointer.price;
-      break;
-    case BOX_HANDLES.BOTTOM_CENTER:
-      bottom = pointer.price;
-      break;
-    case BOX_HANDLES.BOTTOM_LEFT:
-      left = pointer.time;
-      bottom = pointer.price;
-      break;
-    case BOX_HANDLES.LEFT_CENTER:
-      left = pointer.time;
-      break;
-    default:
-      return originalPoints.map((point) => ({ ...point }));
-  }
-
-  return [
-    {
-      ...first,
-      time: Math.min(left, right),
-      price: Math.max(top, bottom),
-    },
-    {
-      ...second,
-      time: Math.max(left, right),
-      price: Math.min(top, bottom),
-    },
-    ...originalPoints.slice(2).map((point) => ({ ...point })),
-  ];
+  return next;
 }

@@ -100,11 +100,11 @@ test("a Circle's text takes the place of its centre handle", () => {
     });
     return [renderTool(d, true).handles.map(([x]) => x), hit?.target, hit?.onText];
   };
-  assert.deepEqual(at(circle()), [[400, 500], "p1", undefined]);
-  assert.deepEqual(at(circle({ text: "Hello" })), [[500], "body", true]);
-  assert.deepEqual(at(circle({ _textPrompt: true })), [[500], "body", true]);
+  assert.deepEqual(at(circle()), [[400.5, 500.5], "p1", undefined]);
+  assert.deepEqual(at(circle({ text: "Hello" })), [[500.5], "body", true]);
+  assert.deepEqual(at(circle({ _textPrompt: true })), [[500.5], "body", true]);
   const small = [{ time: 400, price: 400 }, { time: 420, price: 400 }];
-  assert.deepEqual(at(circle({ _textPrompt: true, points: small })), [[400, 420], "p1", undefined], "no room for it");
+  assert.deepEqual(at(circle({ _textPrompt: true, points: small })), [[400.5, 420.5], "p1", undefined], "no room for it");
 });
 
 test("a click on the text of the selected drawing edits it, a drag does not", () => {

@@ -251,6 +251,18 @@ export interface BaseDrawing
    * absent = the side between the first two points, so saved ones do not move.
    */
   widthOrigin?: "axis";
+  /**
+   * How a Brush or Highlighter stroke runs through its samples. "average" is
+   * TradingView's (new drawings); absent on strokes saved before 2026-12-23,
+   * which keep the curve they were drawn with.
+   */
+  strokeSmoothing?: "average";
+  /**
+   * Order of the points of a Curve or Double curve. "ends-first" is
+   * TradingView's (new drawings): both ends, then the points between them that
+   * the curve runs through. Absent = along the curve, as older ones are saved.
+   */
+  pointOrder?: "ends-first";
   /** Font size (px) for text / emoji annotations. Defaults to 13. */
   fontSize?: number;
   /** Line style: solid (default), dashed, or dotted. */

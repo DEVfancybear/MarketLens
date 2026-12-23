@@ -1474,7 +1474,9 @@ export const addDrawingAtom = atom(
   if (chart) return drawing;
   // Keep Drawing is a global creation preference. When disabled, retain the
   // established one-shot behavior and return to Cursor after placement.
-  if (!_get(drawingToolPreferencesAtom).keepDrawing) set(activeToolAtom, "crosshair");
+  if (!_get(drawingToolPreferencesAtom).keepDrawing && !getDrawingToolManifestEntry(drawing.tool).staysActive) {
+    set(activeToolAtom, "crosshair");
+  }
   set(selectedDrawingIdAtom, drawing.id);
   set(selectedDrawingIdsAtom, new Set([drawing.id]));
   return drawing;

@@ -50,7 +50,7 @@ export type HitResult = {
   anchorIndex?: number;
   /** Pixel distance from the pointer to the hit target. */
   distance: number;
-  /** The mouse hits this part of the body up to here; default `LINE_REACH` past the edge of the line. */
+  /** The mouse hits this part of the body up to here; default the adapter's `mouseReach`. */
   reach?: number;
   /** The pointer is on a text of the drawing, or on "+ Add text" in its place. */
   onText?: true;
@@ -77,7 +77,8 @@ export interface HitTestOptions {
 }
 
 const PRECISE_ANCHOR_RADIUS = {
-  mouse: 7,
+  // TradingView: hit at 7.6px, not at 8 (2026-12-23).
+  mouse: 7.7,
   pen: 10,
   touch: 14,
 } as const;
@@ -99,7 +100,7 @@ const isPrecise = (pointerType: string | undefined) => pointerType === "mouse" |
 function isWithinReach(hit: HitResult, pointerType: string | undefined): boolean {
   if (!isPrecise(pointerType)) return true;
   return hit.target === "body"
-    ? hit.distance <= (hit.reach ?? LINE_REACH + (hit.drawing.lineWidth || 0) / 2)
+    ? hit.distance <= (hit.reach ?? getTool(hit.drawing.tool)?.mouseReach?.(hit.drawing) ?? LINE_REACH + (hit.drawing.lineWidth || 0) / 2)
     : hit.distance <= pointerAnchorRadius(pointerType);
 }
 

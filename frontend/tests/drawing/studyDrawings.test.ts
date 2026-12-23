@@ -36,7 +36,7 @@ test("Fixed range profile: handles at the high of its start and the low of its e
   assert.deepEqual(displayedPoints(range, proj.toX), [{ time: 150, price: 260 }, { time: 250, price: 150 }]);
   const backwards = drawing("fixedVolumeProfile", [[250, 7], [150, 9]]);
   assert.deepEqual(displayedPoints(backwards, proj.toX), [{ time: 250, price: 150 }, { time: 150, price: 260 }]);
-  assert.deepEqual(paint(range, proj, true).handles, [[150, 260, 5.5], [250, 150, 5.5]]);
+  assert.deepEqual(paint(range, proj, true).handles, [[150.5, 260.5, 5.5], [250.5, 150.5, 5.5]]);
   // While an end is dragged the points are the pointer's again.
   assert.deepEqual(displayedPoints({ ...range, _dragging: true } as Drawing, proj.toX), range.points);
 });

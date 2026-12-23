@@ -99,6 +99,7 @@ test("image transform commits a new centre point and a rounded pixel size", () =
     toX: identity,
     toY: identity,
     fromXY: (x, y) => ({ time: x, price: y }),
+    paneTop: 0,
   });
   assert.deepEqual(settled, {
     points: [{ time: 120, price: 60 }],

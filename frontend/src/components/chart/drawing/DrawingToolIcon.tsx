@@ -36,6 +36,10 @@ function rings(nodes: readonly Node[], links: readonly (readonly [number, number
   );
 }
 
+/** Anchor rings joined all the way round. */
+const ringLoop = (nodes: readonly Node[]) =>
+  rings(nodes, nodes.map((_, index) => [index, (index + 1) % nodes.length] as const));
+
 /** Wave names drawn as strokes around x 0: no font to load, no text in the menu row. */
 const WAVE_GLYPHS = {
   1: "M-1.4 2.5L.5 1.3V7",
@@ -221,14 +225,6 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       {anchor(14, 13)}
     </>
   ),
-  triangle: (
-    <>
-      <path d="M14 6.5l8 14H6z" strokeLinejoin="round" />
-      {anchor(14, 6.5)}
-      {anchor(22, 20.5)}
-      {anchor(6, 20.5)}
-    </>
-  ),
   square: <rect x="6.5" y="7.5" width="15" height="13" rx="0.5" />,
   image: (
     <>
@@ -237,30 +233,38 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <path d="M5.5 19l5-5 3.5 3.5 3-3 5.5 5.5" strokeLinejoin="round" />
     </>
   ),
-  circle: <circle cx="14" cy="14" r="8" />,
-  pen: (
+  // Shapes and brushes: their points and outline (redrawn beside TradingView's menu, 2026-12-23).
+  brush: (
     <>
-      <path d="M5 21l5.5-9.5 5 6.5 7.5-12" strokeLinejoin="round" />
-      {anchor(5, 21)}
-      {anchor(10.5, 11.5)}
-      {anchor(15.5, 18)}
-      {anchor(23, 6)}
+      <path d="M2.9 22.5H11.2A5 5 0 1 0 12.5 12C9.7 11.9 8.3 13.7 7.9 15.2C7 17.6 5 20.5 2.9 22.5Z" strokeLinejoin="miter" />
+      <path d="M18.5 6.4L16.7 8Q16 9.6 17.2 10.6L19 12.4Q20.3 13.4 21.5 12.4L27.4 6.4" strokeLinecap="butt" />
     </>
   ),
-  spline: (
-    <>
-      <path d="M5 21C9 6 19 22 23 7" />
-      {anchor(5, 21)}
-      {anchor(23, 7)}
-    </>
+  highlighter: (
+    <path
+      d="M15.6 2L9.2 8.5L7.6 13Q7.3 14.2 8.2 14.8L13.4 20.2Q14.1 21.1 15.5 20.7L19.4 19.4L26.3 12.5M8.8 8.5L19.6 19.4M8.5 14.9L3 20.5L9.9 23.4L13.3 20"
+      strokeLinecap="butt"
+      strokeLinejoin="round"
+    />
   ),
-  path: (
-    <>
-      <path d="M5 21l5.5-8 5 4.5 6.5-9.5" strokeLinejoin="round" />
-      <path d="M18.5 8.5l3.5-.5.2 3.6" strokeLinejoin="round" />
-    </>
+  rectangle: ringLoop([[5.5, 5.5], [22.5, 5.5], [22.5, 22.5], [5.5, 22.5]]),
+  rotatedRect: ringLoop([[16.5, 2.5], [25.5, 11.5], [18.5, 18.5], [11.5, 25.5], [2.5, 16.5], [9.5, 9.5]]),
+  path: rings([[9.5, 10.5], [16.5, 17.5]], [[0, 1]], "M1.35 18.65L8.09 11.91M17.91 16.09L26.5 7.5M21 7.5H26.5V13"),
+  circle: rings([[14, 14], [24, 14]], [], "M23.8 16A10 10 0 1 1 23.8 12"),
+  ellipse: rings(
+    [[3.5, 14.5], [14.5, 6.5], [25.5, 14.5], [14.5, 22.5]],
+    [],
+    "M3.84 12.5A10.7 8 0 0 1 12.4 6.63M16.7 6.63A11.2 8.1 0 0 1 25.16 12.5M25.16 16.5A11 8 0 0 1 16.5 22.37M12.3 22.37A11.2 8 0 0 1 3.84 16.5",
   ),
-  doubleCurve: <path d="M5 18c4-9 8-9 9 0s5 9 9 0" />,
+  polyline: ringLoop([[6.5, 12.5], [14.5, 5.5], [22.5, 5.5], [22.5, 14.5], [14.5, 14.5], [14.5, 22.5], [6.5, 22.5]]),
+  triangle: ringLoop([[6.5, 6.5], [21.5, 22.5], [6.5, 22.5]]),
+  arc: rings([[6.5, 22.5], [22.5, 5.5], [22.5, 21.5]], [[0, 1]], "M23.4 7.1C25.4 11.6 25.8 15.8 23.4 20.3M7.9 23.2C13.1 25.8 17.6 25.8 21.2 23"),
+  curve: rings([[5.5, 22.5], [10.5, 10.5], [22.5, 5.5]], [], "M5.75 20.5C6.6 16.7 7.4 14.4 9.2 12.05M11.85 9.2C14.6 7.4 17 6.4 20.5 5.75"),
+  doubleCurve: rings(
+    [[4.5, 23.5], [16.5, 21.5], [11.5, 6.5], [23.5, 4.5]],
+    [],
+    "M5.8 24.3C10.6 26.2 13.6 25.8 15.6 23M17.2 19.5C17.8 14.5 10 13.5 10.9 8.3M12.4 4.8C14.6 2.4 17.9 1.6 21.8 3.7",
+  ),
   // Fibonacci tools: their anchors and a few levels (redrawn beside TradingView's menu, 2026-12-23).
   fib: rings([[24.5, 10.5], [3.5, 22.5]], [], "M3 4.5h22M3 10.5h19.5M3 16.5h22M5.5 22.5H25"),
   fibExtension: rings([[18.5, 4.5], [4.5, 9.5], [4.5, 16.5]], [[0, 1], [1, 2]], "M6.5 16.5H26M4 20.5h22M4 24.5h22"),
@@ -392,18 +396,6 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <path d="M6.5 7.5h13.5M8 21.5h13.5M6.5 7.5v14h1.5M21.5 21.5V9M14 19V9.5M11.5 12L14 9.5l2.5 2.5M9 14.5h10M16.5 12l2.5 2.5-2.5 2.5" strokeLinejoin="round" />
       {anchor(21.5, 7.5)}
       {anchor(6.5, 21.5)}
-    </>
-  ),
-  brush: (
-    <>
-      <path d="M5 21.5c2.5.5 4.5-1 5-3s2-3 3.5-2.5" />
-      <path d="M13 16l9.5-10.5 1 1L13 17z" strokeLinejoin="round" />
-    </>
-  ),
-  highlighter: (
-    <>
-      <path d="M9 17l10-10 3 3-10 10h-3z" strokeLinejoin="round" />
-      <path d="M5 23h9" />
     </>
   ),
   // Arrows section (TradingView menu, 2026-12-22): the drawn shapes, outlined.

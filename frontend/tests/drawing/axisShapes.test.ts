@@ -20,7 +20,7 @@ const drag = (d: Drawing, index: number, x: number, y: number): Drawing => ({
   ...d,
   points: getTool(d.tool)!.moveAnchor(d.points, index, { time: x, price: y }, {
     drawing: d,
-    projection: { toX: identity, toY: identity, fromXY: (time, price) => ({ time, price }) },
+    projection: { toX: identity, toY: identity, fromXY: (time, price) => ({ time, price }), paneTop: 0 },
   }),
 });
 const AXIS = [[300, 400], [420, 300], [440, 380]] as const;
@@ -96,4 +96,29 @@ test("saved rotated rectangles still measure their width from the first side", (
   const moved = drag(decoded, 1, 550, 350);
   assert.deepEqual(getTool("rotatedRect")!.boundingBox(moved, identity, identity), { x: 299, y: 299, w: 252, h: 102 });
   assert.equal(decodeDrawing({ ...drawing("rotatedRect", AXIS), schemaVersion: 1 }).drawing!.widthOrigin, "axis");
+});
+
+// TradingView, 2026-12-23.
+test("Shift on an axis end makes an ellipse a circle, a width handle ignores it", () => {
+  const shifted = (tool: DrawingTool, index: number, x: number, y: number) => {
+    const d = drawing(tool, AXIS);
+    return anchors({
+      ...d,
+      points: getTool(tool)!.moveAnchor(d.points, index, { time: x, price: y }, {
+        drawing: d,
+        projection: { toX: identity, toY: identity, fromXY: (time, price) => ({ time, price }), paneTop: 0 },
+        constrained: true,
+      }),
+    });
+  };
+  assert.deepEqual(shifted("ellipse", 1, 400, 400), ["300,400", "400,400", "350,450", "350,350"]);
+  assert.deepEqual(shifted("ellipse", 2, 447, 437), anchors(drag(drawing("ellipse", AXIS), 2, 447, 437)));
+  assert.deepEqual(shifted("rotatedRect", 1, 400, 400), anchors(drag(drawing("rotatedRect", AXIS), 1, 400, 400)));
+});
+
+test("Arc stands on its axis with a handle at its top", () => {
+  const [from, to, top] = anchors(drawing("arc", [[300, 400], [500, 400], [430, 340]]));
+  assert.deepEqual([from, to, top], ["300,400", "500,400", "400,340"]);
+  const moved = drag(drawing("arc", [[300, 400], [500, 400], [430, 340]]), 2, 450, 460);
+  assert.deepEqual(anchors(moved)[2], "400,460");
 });

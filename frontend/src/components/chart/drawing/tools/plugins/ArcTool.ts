@@ -1,116 +1,51 @@
 /**
- * ArcTool - TradingView-style 3-point arc.
- *
- *   points[0] = start, points[1] = end, points[2] = peak the curve passes through.
- *
- * Rendered as a quadratic Bezier whose control point is positioned so the curve
- * passes exactly through the peak at t = 0.5.
+ * Arc: two ends and how high it stands over the middle between them. Its
+ * outline is a sixth of a circle, stretched to that height (TradingView,
+ * 2026-12-23).
  */
-import type { Drawing } from "@/types";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import type { Projector } from "../../drawingRenderer";
-import {
-  type DrawingToolPlugin,
-  registerTool,
-  defaultMovePoints,
-} from "../ToolRegistry";
-import { shapeFill, handle, applyStyle } from "./shared";
-import {
-  anchorHits,
-  anchorsFromProjected,
-  boundsFromPoints,
-  curveBodyHits,
-  projectPoints,
-  quadControlThroughPoint,
-  sampleQuadratic,
-  strokeHitTolerance,
-  type XY,
-} from "./shapeGeometry";
+import { registerTool } from "../ToolRegistry";
+import { acrossFrom, createAxisShapeTool, onAxes, type AxisShape } from "./axisShape";
+import { distanceToLines, type XY } from "./shapeGeometry";
 
-function arcSamples(points: Array<XY | null>): XY[] {
-  const a = points[0];
-  const b = points[1];
-  if (!a || !b) return [];
-  const peak = points[2];
-  if (!peak) return [a, b];
-  return sampleQuadratic(a, quadControlThroughPoint(a, b, peak), b);
-}
+/** Half the angle the arc spans on its circle, whose radius is the distance between the ends. */
+const HALF_ANGLE = Math.PI / 6;
+const STEPS = 48;
 
-const plugin: DrawingToolPlugin = {
-  tool: "arc",
-  previewHandles: ["placed", "own"],
+/** Radius across the axis of the ellipse the arc is part of, towards its third point. */
+const reach = ({ offset }: AxisShape) => offset / (1 - Math.cos(HALF_ANGLE));
+
+const outline = (shape: AxisShape): XY[] => Array.from({ length: STEPS + 1 }, (_, step) => {
+  const angle = HALF_ANGLE * ((2 * step) / STEPS - 1);
+  const along = 2 * shape.along * Math.sin(angle);
+  const base = { x: shape.center.x + shape.normal.y * along, y: shape.center.y - shape.normal.x * along };
+  return acrossFrom(base, shape.normal, reach(shape) * (Math.cos(angle) - Math.cos(HALF_ANGLE)));
+});
+
+registerTool({
+  ...createAxisShapeTool({
+    tool: "arc",
+    oneSided: true,
+    previewHandles: ["placed", "own"],
+    widthHandles: ({ center, normal, offset }) => [acrossFrom(center, normal, offset)],
+    trace(g, shape) {
+      const center = acrossFrom(shape.center, shape.normal, -reach(shape) * Math.cos(HALF_ANGLE));
+      const side = shape.offset < 0 ? -1 : 1;
+      const top = Math.atan2(side * shape.normal.y, side * shape.normal.x);
+      g.ellipse(
+        center.x, center.y, Math.abs(reach(shape)), 2 * shape.along, top, -HALF_ANGLE, HALF_ANGLE,
+      );
+    },
+    outlineDistance: (shape, at) =>
+      distanceToLines(shape.across == null ? [shape.a, shape.b] : outline(shape), at.x, at.y),
+    circleDistance(shape, at) {
+      const { x, y } = onAxes(shape, at);
+      const radius = 2 * shape.along;
+      const height = y / ((reach(shape) || 1) / radius) + radius * Math.cos(HALF_ANGLE);
+      return Math.abs(x) <= shape.along ? Math.abs(Math.hypot(x, height) - radius) : Infinity;
+    },
+    extremes: outline,
+    axisWidth: (d) => d.lineWidth,
+  }),
   minPoints: 2,
   maxPoints: 3,
-  render(
-    g: CanvasRenderingContext2D,
-    d: Drawing,
-    proj: Projector,
-    selected: boolean,
-  ) {
-    const projected = projectPoints(d.points, proj.toX, proj.toY);
-    const a = projected[0];
-    const b = projected[1];
-    const peak = projected[2];
-    if (!a || !b) return;
-    g.save();
-    applyStyle(g, d.lineStyle);
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    if (peak) {
-      const control = quadControlThroughPoint(a, b, peak);
-      g.quadraticCurveTo(control.x, control.y, b.x, b.y);
-    }
-    else g.lineTo(b.x, b.y);
-    const fill = shapeFill(d);
-    if (fill) {
-      g.lineTo(a.x, a.y);
-      g.closePath();
-      g.save();
-      g.fillStyle = fill;
-      g.globalAlpha = d.opacity ?? 0.2;
-      g.fill();
-      g.restore();
-      g.beginPath();
-      g.moveTo(a.x, a.y);
-      if (peak) {
-        const control = quadControlThroughPoint(a, b, peak);
-        g.quadraticCurveTo(control.x, control.y, b.x, b.y);
-      } else {
-        g.lineTo(b.x, b.y);
-      }
-    }
-    g.stroke();
-    g.restore();
-    if (selected) {
-      handle(g, a.x, a.y, d.color);
-      handle(g, b.x, b.y, d.color);
-      if (peak) handle(g, peak.x, peak.y, d.color);
-    }
-  },
-  hitTest(
-    d: Drawing,
-    px: number,
-    py: number,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): HitResult[] {
-    const projected = projectPoints(d.points, toX, toY);
-    const samples = arcSamples(projected);
-    return [
-      ...anchorHits(d, projected, px, py),
-      ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
-    ];
-  },
-  movePoints: defaultMovePoints,
-  getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-    return anchorsFromProjected(projectPoints(d.points, toX, toY));
-  },
-  boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-    return boundsFromPoints(
-      arcSamples(projectPoints(d.points, toX, toY)),
-      Math.max(1, (d.lineWidth ?? 1.5) / 2),
-    );
-  },
-};
-
-registerTool(plugin);
+});

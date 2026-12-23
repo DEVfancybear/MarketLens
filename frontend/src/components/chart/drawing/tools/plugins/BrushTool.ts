@@ -8,10 +8,10 @@
  *   Background that fills the stroke closed back to its first sample.
  * - Highlighter: 20 px #f23645 stroke whose colour carries 20% opacity
  *   (`strokeControls.opacity`), thickness presets 8-96 px.
- * Strokes use round caps/joins and a midpoint-quadratic curve through the
- * samples; selection shows ring handles on the first and last sample.
+ * The stroke is smoothed (`smoothStroke`); strokes saved before 2026-12-23
+ * have no `strokeSmoothing` and keep the curve they were drawn with.
  */
-import type { Drawing, Point as Pt } from "@/types";
+import type { Drawing } from "@/types";
 import type { DrawingTool } from "@/types";
 import {
   getDrawingToolManifestEntry,
@@ -23,23 +23,22 @@ import {
   type DrawingToolPlugin,
   registerTool,
   defaultMovePoints,
-  HANDLE_RADIUS,
   TOL,
-  distToSegment,
 } from "../ToolRegistry";
-import { handle, pathEnds, shapeFill, strokeLineEnds } from "./shared";
-
-import { pointInPolygon, type XY } from "./shapeGeometry";
-
-function project(
-  pt: Pt,
-  toX: (t: number) => number | null,
-  toY: (v: number) => number | null,
-): XY | null {
-  const x = toX(pt.time);
-  const y = toY(pt.price);
-  return x != null && y != null ? { x, y } : null;
-}
+import { fillCurrentPath, pathEnds, shapeFill, smallHandle, strokeLineEnds } from "./shared";
+import {
+  boundsFromPoints,
+  curveAlong,
+  curveBodyHits,
+  projectPoint,
+  projectPoints,
+  smoothStroke,
+  strokeReach,
+  traceCurve,
+  traceLines,
+  visiblePoints,
+  type StrokeSample,
+} from "./shapeGeometry";
 
 const MIN_PRESSURE_SCALE = 0.35;
 const PRESSURE_RANGE = 0.9;
@@ -54,19 +53,6 @@ export function pressureStrokeWidth(baseWidth: number, pressure?: number): numbe
   if (!Number.isFinite(pressure)) return safeBase;
   const normalized = Math.max(0, Math.min(1, Number(pressure)));
   return safeBase * (MIN_PRESSURE_SCALE + normalized * PRESSURE_RANGE);
-}
-
-export function pressureSegmentWidths(
-  points: readonly Pt[],
-  baseWidth: number,
-): number[] {
-  const widths: number[] = [];
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const a = pressureStrokeWidth(baseWidth, points[index]?.pressure);
-    const b = pressureStrokeWidth(baseWidth, points[index + 1]?.pressure);
-    widths.push((a + b) / 2);
-  }
-  return widths;
 }
 
 /**
@@ -95,28 +81,39 @@ function brushBackground(d: Drawing): string | null {
     : null;
 }
 
-/** Smooth path through the samples (midpoint quadratic curve). */
-function tracePath(g: CanvasRenderingContext2D, pts: readonly XY[]) {
-  g.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    g.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
-  }
-  const last = pts[pts.length - 1];
-  g.lineTo(last.x, last.y);
+type Stroke = { readonly line: readonly StrokeSample[]; readonly pressure: boolean };
+
+/** The stroke on screen, smoothed as the drawing asks (`strokeSmoothing`). */
+function projectStroke(d: Drawing, toX: HitTestProjector, toY: HitTestProjector): Stroke | null {
+  const width = brushStrokeWidth(d);
+  const samples = d.points.flatMap((point): StrokeSample[] => {
+    const at = projectPoint(point, toX, toY);
+    return at ? [{ ...at, width: pressureStrokeWidth(width, point.pressure) }] : [];
+  });
+  if (samples.length === 0) return null;
+  // A canvas paints no line of length 0, not even its round caps.
+  if (samples.length === 1) samples.push({ ...samples[0], x: samples[0].x + 0.01 });
+  return {
+    line: d.strokeSmoothing ? smoothStroke(samples) : samples,
+    pressure: d.points.some((point) => Number.isFinite(point.pressure)),
+  };
+}
+
+function traceStroke(g: CanvasRenderingContext2D, d: Drawing, line: readonly StrokeSample[]) {
+  if (d.strokeSmoothing) traceLines(g, line);
+  else traceCurve(g, curveAlong(line));
 }
 
 function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): DrawingToolPlugin {
   return {
     tool,
-    minPoints: 2,
+    // A click without a move leaves a dot (TradingView).
+    minPoints: 1,
     continuous: true,
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
-      if (d.points.length < 2) return;
-      const projected = d.points.map((pt) => project(pt, proj.toX, proj.toY));
-      const pts = projected.filter((pt): pt is XY => pt !== null);
-      if (pts.length < 2) return;
+      const stroke = projectStroke(d, proj.toX, proj.toY);
+      if (!stroke) return;
+      const { line, pressure } = stroke;
       const baseWidth = brushStrokeWidth(d);
 
       g.save();
@@ -126,143 +123,50 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
 
       const background = brushBackground(d);
       if (background) {
-        g.save();
-        g.globalAlpha = resolveDrawingProperty(d, "opacity") ?? 0.2;
-        g.fillStyle = background;
         g.beginPath();
-        tracePath(g, pts);
-        g.closePath();
-        g.fill();
-        g.restore();
+        traceStroke(g, d, line);
+        fillCurrentPath(g, background, resolveDrawingProperty(d, "opacity") ?? 0.2);
       }
 
       g.globalAlpha = strokeAlpha(d);
       g.strokeStyle = d.color;
-      const pressureAware = d.points.some((point) => Number.isFinite(point.pressure));
-      if (pressureAware) {
-        // Pointer-continuous points are already sampled at a <=2px cadence.
-        // Stroking each short segment with round caps yields a smooth envelope
-        // while allowing Canvas2D's otherwise path-wide lineWidth to vary.
-        const widths = pressureSegmentWidths(d.points, baseWidth);
-        for (let index = 0; index < d.points.length - 1; index += 1) {
-          const a = projected[index];
-          const b = projected[index + 1];
-          if (!a || !b) continue;
-          g.lineWidth = widths[index];
+      if (pressure) {
+        // One width per path: short round-capped steps make the width flow.
+        for (let index = 0; index < line.length - 1; index += 1) {
+          g.lineWidth = (line[index].width + line[index + 1].width) / 2;
           g.beginPath();
-          g.moveTo(a.x, a.y);
-          g.lineTo(b.x, b.y);
+          traceLines(g, [line[index], line[index + 1]]);
           g.stroke();
         }
       } else {
         g.lineWidth = baseWidth;
         g.beginPath();
-        tracePath(g, pts);
+        traceStroke(g, d, line);
         g.stroke();
       }
 
       // Its points lie a pixel or two apart: aim along the last stretch instead.
-      strokeLineEnds(g, d, pathEnds(pts, baseWidth * 2.5), baseWidth, { past: baseWidth / 2, cap: "round" });
+      strokeLineEnds(g, d, d.points.length > 1 ? pathEnds(line, baseWidth * 2.5) : null, baseWidth, { past: baseWidth / 2, cap: "round" });
       g.restore();
 
-      if (selected) {
-        handle(g, pts[0].x, pts[0].y);
-        handle(g, pts[pts.length - 1].x, pts[pts.length - 1].y);
-      }
+      // Marks on the ends: they move the stroke, as its line does.
+      if (selected) for (const { x, y } of [line[0], line[line.length - 1]]) smallHandle(g, x, y);
     },
-    hitTest(
-      d: Drawing,
-      px: number,
-      py: number,
-      toX: HitTestProjector,
-      toY: HitTestProjector,
-    ): HitResult[] {
-      const results: HitResult[] = [];
-      const projected = d.points.map((pt) => ({
-        x: toX(pt.time),
-        y: toY(pt.price),
-      }));
-      const baseWidth = brushStrokeWidth(d);
-      const segmentWidths = pressureSegmentWidths(d.points, baseWidth);
-      const first = projected[0];
-      const last = projected[projected.length - 1];
-      if (first?.x != null && first.y != null) {
-        const distance = Math.hypot(px - first.x, py - first.y);
-        if (distance <= HANDLE_RADIUS) {
-          results.push({ drawing: d, target: "p1", anchorIndex: 0, distance });
-        }
-      }
-      if (last?.x != null && last.y != null) {
-        const distance = Math.hypot(px - last.x, py - last.y);
-        if (distance <= HANDLE_RADIUS) {
-          results.push({
-            drawing: d,
-            target: "p2",
-            anchorIndex: projected.length - 1,
-            distance,
-          });
-        }
-      }
-      for (let j = 0; j < projected.length - 1; j++) {
-        const a = projected[j],
-          b = projected[j + 1];
-        if (a.x == null || a.y == null || b.x == null || b.y == null) continue;
-        const segDist = distToSegment(px, py, a.x, a.y, b.x, b.y);
-        const tolerance = Math.max(TOL, (segmentWidths[j] ?? baseWidth) / 2 + 3);
-        if (segDist < tolerance)
-          results.push({ drawing: d, target: "body", distance: segDist });
-      }
-      return results;
+    hitTest(d, px, py, toX, toY): HitResult[] {
+      const stroke = projectStroke(d, toX, toY);
+      if (!stroke) return [];
+      const widest = Math.max(...stroke.line.map((sample) => sample.width));
+      return curveBodyHits(d, stroke.line, px, py, Math.max(TOL, widest / 2 + 3));
     },
-    getAnchors(d, toX, toY) {
-      if (d.points.length === 0) return [];
-      const first = project(d.points[0], toX, toY);
-      const lastIndex = d.points.length - 1;
-      if (lastIndex === 0) {
-        return [{
-          index: 0,
-          x: first?.x ?? null,
-          y: first?.y ?? null,
-          target: "p1" as const,
-        }];
-      }
-      const last = project(d.points[lastIndex], toX, toY);
-      return [
-        {
-          index: 0,
-          x: first?.x ?? null,
-          y: first?.y ?? null,
-          target: "p1" as const,
-        },
-        {
-          index: lastIndex,
-          x: last?.x ?? null,
-          y: last?.y ?? null,
-          target: "p2" as const,
-        },
-      ];
-    },
+    mouseReach: (d) => strokeReach({ lineWidth: brushStrokeWidth(d) }),
+    getAnchors: () => [],
     movePoints: defaultMovePoints,
-    boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-      const xs = d.points
-        .map((pt) => toX(pt.time))
-        .filter((v): v is number => v != null);
-      const ys = d.points
-        .map((pt) => toY(pt.price))
-        .filter((v): v is number => v != null);
-      if (xs.length === 0 || ys.length === 0) return null;
-      const baseWidth = brushStrokeWidth(d);
-      const strokeRadius = Math.max(
-        TOL,
-        Math.max(10, baseWidth * 4),
-        ...d.points.map((point) => pressureStrokeWidth(baseWidth, point.pressure) / 2 + 3),
+    boundingBox(d, toX, toY) {
+      const width = brushStrokeWidth(d);
+      return boundsFromPoints(
+        visiblePoints(projectPoints(d.points, toX, toY)),
+        Math.max(TOL, width * 4, ...d.points.map(({ pressure }) => pressureStrokeWidth(width, pressure) / 2 + 3)),
       );
-      return {
-        x: Math.min(...xs) - strokeRadius,
-        y: Math.min(...ys) - strokeRadius,
-        w: Math.max(...xs) - Math.min(...xs) + strokeRadius * 2,
-        h: Math.max(...ys) - Math.min(...ys) + strokeRadius * 2,
-      };
     },
   };
 }

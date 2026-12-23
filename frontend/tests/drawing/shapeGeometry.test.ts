@@ -6,10 +6,9 @@ import {
   anchorHits,
   boundsFromPoints,
   curveBodyHits,
+  curveThrough,
   ellipseDistance,
-  quadControlThroughPoint,
-  sampleQuadratic,
-  sampleCubic,
+  sampleCurve,
   segmentBodyHits,
   strokeHitTolerance,
   type XY,
@@ -38,18 +37,8 @@ test("anchor hits preserve explicit anchor index for middle vertices", () => {
 });
 
 test("curve sampling adapts in CSS-pixel space and stroke tolerance scales", () => {
-  const short = sampleCubic(
-    { x: 0, y: 0 },
-    { x: 10, y: 10 },
-    { x: 20, y: 10 },
-    { x: 30, y: 0 },
-  );
-  const long = sampleCubic(
-    { x: 0, y: 0 },
-    { x: 300, y: 300 },
-    { x: 600, y: 300 },
-    { x: 900, y: 0 },
-  );
+  const short = sampleCurve([[{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 10 }, { x: 30, y: 0 }]]);
+  const long = sampleCurve([[{ x: 0, y: 0 }, { x: 300, y: 300 }, { x: 600, y: 300 }, { x: 900, y: 0 }]]);
   assert.ok(long.length > short.length);
   assert.equal(strokeHitTolerance(1), 20);
   assert.equal(strokeHitTolerance(40), 26);
@@ -71,16 +60,10 @@ test("a closed path is hit on every edge", () => {
   assert.equal(segmentBodyHits(drawing, triangle, 25, 50).length, 0);
 });
 
-test("sampled quadratic curves hit-test and bound their visible curve body", () => {
-  const start: XY = { x: 0, y: 0 };
-  const end: XY = { x: 10, y: 0 };
-  const peak: XY = { x: 5, y: 5 };
-  const control = quadControlThroughPoint(start, end, peak);
-  const samples = sampleQuadratic(start, control, end, 10);
+test("sampled curves hit-test and bound their visible curve body", () => {
+  const samples = sampleCurve(curveThrough([{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0 }]));
   const bounds = boundsFromPoints(samples);
 
-  assert.equal(samples[5].x, 5);
-  assert.equal(samples[5].y, 5);
   assert.equal(curveBodyHits(drawing, samples, 5, 5).length, 1);
   assert.ok(bounds);
   assert.equal(bounds.y, 0);

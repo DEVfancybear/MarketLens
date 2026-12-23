@@ -35,6 +35,7 @@ registerTool({
     },
     extremes: corners,
     axisWidth: () => 1,
+    freeSidePoint: true,
     // Drawings saved before 2026-12-22 have no `widthOrigin`.
     widthFromSide: (d) => d.widthOrigin !== "axis",
   }),

@@ -1309,6 +1309,48 @@ test("the price badges of neighbouring lines stand side by side", async ({ page 
   expect(Math.abs(lower + height - marker.y)).toBeLessThanOrEqual(1);
 });
 
+// TradingView, measured 2026-12-23.
+test("Brush stays in hand: strokes, a dot, Delete, Escape twice, right click", async ({ page }) => {
+  const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
+  const at = (x: number, y: number) => [pane.x + pane.width * x, pane.y + pane.height * y] as const;
+  const state = async () => {
+    const { activeTool, drawings, selectedDrawingId } = await drawingSnapshot(page);
+    return [activeTool, drawings.length, drawings.findIndex(({ id }) => id === selectedDrawingId)];
+  };
+  const pickBrush = async () => {
+    await page.locator("[data-drawing-toolbar]").getByRole("button", { name: "Geometric shapes", exact: true }).click();
+    await page.locator('[data-drawing-tool-id="brush"]').last().click();
+  };
+  const stroke = async (x: number) => {
+    await page.mouse.move(...at(x, 0.6));
+    await page.mouse.down();
+    await page.mouse.move(...at(x + 0.1, 0.4), { steps: 6 });
+    await page.mouse.up();
+  };
+
+  await pickBrush();
+  await stroke(0.2);
+  await expect.poll(state).toEqual(["brush", 1, 0]);
+  await stroke(0.35);
+  await expect.poll(state).toEqual(["brush", 2, 1]);
+  await page.mouse.click(...at(0.6, 0.3));
+  await expect.poll(state).toEqual(["brush", 3, 2]);
+  expect((await drawingSnapshot(page)).drawings[2].points).toHaveLength(1);
+  await page.keyboard.press("Delete");
+  await expect.poll(state).toEqual(["brush", 2, -1]);
+
+  await stroke(0.5);
+  await page.keyboard.press("Escape");
+  await expect.poll(state).toEqual(["brush", 3, -1]);
+  await page.keyboard.press("Escape");
+  await expect.poll(state).toEqual(["crosshair", 3, -1]);
+
+  await pickBrush();
+  await stroke(0.65);
+  await page.mouse.click(...at(0.9, 0.9), { button: "right" });
+  await expect.poll(state).toEqual(["crosshair", 4, 3]);
+});
+
 // TradingView, measured 2026-12-22.
 for (const { end, selected } of [
   { end: "right click", selected: true },

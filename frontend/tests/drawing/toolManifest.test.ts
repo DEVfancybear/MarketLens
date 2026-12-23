@@ -52,8 +52,8 @@ test("every drawing declares one shared editing-handle topology", () => {
   const specialProfiles = new Map<string, string>([
     ["vertical", "none"],
     ["text", "none"],
-    ["brush", "endpoints"],
-    ["highlighter", "endpoints"],
+    ["brush", "none"],
+    ["highlighter", "none"],
     ["long", "position-6"],
     ["short", "position-6"],
     ["rectangle", "rect-8"],
@@ -129,19 +129,20 @@ test("creation and style families are derived from the manifest", () => {
     regressionDownStyle: "solid",
     regressionDownOpacity: 0.3,
   });
-  assert.equal(getDrawingToolManifestEntry("brush").pointSimplificationTolerance, 0.75);
   // Measured on tradingview.com 2026-12-03: Highlighter #f23645 at 20%, 20 px;
   // Brush #00bcd4, 2 px, Background off (stroke colour at 20%).
   assert.deepEqual(getDrawingToolManifestEntry("highlighter").defaultProperties, {
     lineWidth: 20,
     color: "#f23645",
     opacity: 0.2,
+    strokeSmoothing: "average",
   });
   assert.deepEqual(getDrawingToolManifestEntry("brush").defaultProperties, {
     lineWidth: 2,
     color: "#00bcd4",
     channelBackground: false,
     opacity: 0.2,
+    strokeSmoothing: "average",
   });
   assert.deepEqual(
     getDrawingToolManifestEntry("highlighter").strokeControls?.widths,

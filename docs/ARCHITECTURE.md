@@ -416,12 +416,12 @@ range, size, and a price scale that moved by itself (`chart/priceScaleEvents.ts`
 `types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
 `ChannelTools`, `PitchforkTools`, `LabeledPatternTools` over the `PATTERN_SPECS` table of
-`patternGeometry.ts`, `axisShape.ts` for Ellipse and Rotated rectangle) and read effective values through
+`patternGeometry.ts`, `axisShape.ts` for Ellipse, Arc and Rotated rectangle, `openCurve.ts` for Curve and Double curve) and read effective values through
 `resolveDrawingProperty`. Tools that are an indicator on anchors (Anchored VWAP, volume profiles; manifest `study`) keep their
 options in `drawing.study` and take defaults, limits and dialog rows from `types/studyTools.ts`. They and Regression trend read
 the chart's bars through `data/drawingBars.ts`: `CanvasRenderer` binds bars to the time projector, because one drawing can be on
 several charts. `displayPoints` puts their handles on the data. `data/profileDetail.ts` loads lower timeframe bars for profiles. Adapters report the true pixel distance to what they paint; `hittest/HitTestEngine.ts` alone
-decides what a mouse, pen or finger reaches, and gives a selected text shape its whole inside (`isInside`).
+decides what a mouse, pen or finger reaches (an adapter's `mouseReach` where a line is not hit from 3 px past its edge), and gives a selected text shape its whole inside (`isInside`).
 Selection chrome (handles, axis badges/bands, creation anchors) is drawn centrally by
 `renderer/CanvasRenderer.ts` + `plugins/axisLabels.ts`; the render memo compares drawings by
 object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs from
@@ -440,8 +440,8 @@ and the pane pointer image from the manifest `pointer` via `drawing/cursorPointe
 to the LWC pane cells. `LongPressValuesTooltip` (preference `valuesTooltipOnLongPress`) shows
 the OHLC card after a still mouse hold; left-toolbar flyouts render manifest `section` /
 `menuDividerBefore` data; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
-Anchors a tool adds at creation (Curve's through-point) come from the manifest
-`creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); an adapter's `placePoints` lays the last point of a new drawing where the tool keeps
+Anchors a tool adds at creation (Curve, Double curve) come from the adapter's `completePoints`, used by the preview and the commit;
+`shiftPoint` is where Shift puts the last point; manifest `staysActive` keeps Brush and Highlighter in hand after a stroke. An adapter's `placePoints` lays the last point of a new drawing where the tool keeps
 it (Parallel channel, Fib wedge), its `moveAnchor` says what each handle does to the others, and `angleAnchors` which points Shift turns; toolbar colour buttons that
 replace the stroke/fill buttons (Long/Short, Sector) come from `toolbarColors`; `toolbarLineWidth`
 keeps the width button beside them (Sector). Shape fills go through
