@@ -4,7 +4,7 @@ Last updated: 2026-12-23.
 
 ## Pine labels: another number after a reload (2026-12-23)
 
-Found while the fix below was checked on production. **The backend changed: rebuild and deploy it once more.** The page did not change.
+Found while the fix below was checked on production. On production since 2026-12-23 (backend redeployed by the user). The page did not change.
 
 - A new bar no longer moves a label, but a reload or a longer chart could: `bar_index` of the same bar was 5280 with 300 chart bars and 5880
   with 900 (EURUSDm 5m). A window needs up to 6000 bars, a history read returns at most 5000 (`MaxHistoryLimit`), and only 1500 to 2500 on
@@ -14,8 +14,10 @@ Found while the fix below was checked on production. **The backend changed: rebu
 - Tests: `cmd/api/pine_security_history_test.go`, `TestHistoryContextUsesAPartialReadOnce`. Both fail without the fix.
 - Measured with 300, 870, 900 and 950 chart bars. Deployed version on production: 4 of 6 MT5 series gave different numbers. Run locally on
   Binance's history: deployed version 4 of 6 different, fixed version 0 of 13. The first read of a series takes longer by its second page (same
-  six series: 0.83 s before, 1.00 s after, on average); a chart starts that read before its indicators ask. Not measured with MT5 bars: there is no bridge on the development PC.
-- Next: after the redeploy, compare EURUSDm 5m and 2h on production with 300 and 900 chart bars.
+  six series: 0.83 s before, 1.00 s after, on average); a chart starts that read before its indicators ask.
+- Checked on production after the redeploy: 8 MT5 and 4 Binance series give one number with 300, 870, 900 and 950 chart bars; 50 new bars (EURUSDm 5m, 2h)
+  and 50 Replay steps over the API (EURUSDm 2h, BTCUSDT 15m) change none. On the page, signed out: five loads with 1m, 5m and 15m, dragged back
+  to older bars on two of them: 198 runs, no bar with another number, no page error.
 
 ## Pine labels that moved, script errors, the drawing layer after a chart is gone (2026-12-23)
 
