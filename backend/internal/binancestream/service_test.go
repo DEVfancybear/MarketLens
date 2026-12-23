@@ -32,6 +32,8 @@ type fakeBinance struct {
 	conn       *websocket.Conn
 	connected  chan struct{}
 	trades     []aggTrade
+	// holdTrades delays the answers with trades until it is closed.
+	holdTrades chan struct{}
 	// paths: every REST path called, in order.
 	paths []string
 }
@@ -80,6 +82,17 @@ func (f *fakeBinance) serveREST(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.paths = append(f.paths, path)
 	f.mu.Unlock()
+	if path == "/fapi/v2/ticker/price" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if len(f.trades) == 0 {
+			http.Error(w, `{"code":-1121}`, http.StatusBadRequest)
+			return
+		}
+		last := f.trades[len(f.trades)-1]
+		_ = json.NewEncoder(w).Encode(map[string]any{"symbol": query.Get("symbol"), "price": last.Price, "time": last.Time})
+		return
+	}
 	if strings.HasPrefix(path, "/fapi/v1/") {
 		// USDⓈ-M futures: same endpoints under /fapi/v1, contracts typed.
 		if path == "/fapi/v1/exchangeInfo" {
@@ -135,8 +148,14 @@ func (f *fakeBinance) serveREST(w http.ResponseWriter, r *http.Request) {
 	case "/api/v3/aggTrades":
 		f.tradeCalls.Add(1)
 		f.mu.Lock()
-		trades := append([]aggTrade(nil), f.trades...)
+		trades, hold := append([]aggTrade(nil), f.trades...), f.holdTrades
 		f.mu.Unlock()
+		if limit, _ := strconv.Atoi(query.Get("limit")); query.Get("startTime") == "" && limit < len(trades) {
+			trades = trades[len(trades)-limit:]
+		}
+		if hold != nil {
+			<-hold
+		}
 		_ = json.NewEncoder(w).Encode(trades)
 	default:
 		http.NotFound(w, r)
@@ -522,5 +541,112 @@ func TestMarketFeedSymbolStripsPrefixAndPerpetualSuffix(t *testing.T) {
 	}
 	if got := Spot.FeedSymbol("BINANCE:BTCUSDT"); got != "BTCUSDT" {
 		t.Fatalf("spot FeedSymbol = %q", got)
+	}
+}
+
+// nextQuote waits for the next price a browser gets, whatever message has it.
+func nextQuote(t *testing.T, subscriber *marketfeed.Subscriber) (marketfeed.Tick, string) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case message := <-subscriber.Messages():
+			if message.Tick != nil {
+				return *message.Tick, message.Type
+			}
+			if len(message.Ticks) > 0 {
+				return message.Ticks[0], message.Type
+			}
+		case <-deadline:
+			t.Fatal("the browser got no price")
+		}
+	}
+}
+
+func TestAQuietPairShowsItsLastTradeAtOnce(t *testing.T) {
+	for _, market := range []Market{Spot, USDMFutures} {
+		t.Run(market.Feed, func(t *testing.T) {
+			fake, rest, stream := newFakeBinance(t)
+			at := time.Now().Add(-7 * time.Minute).UnixMilli()
+			fake.trades = []aggTrade{
+				{ID: 1, Price: "95.5", Quantity: "1", Time: at - 5000},
+				{ID: 2, Price: "96", Quantity: "3", Time: at},
+			}
+			service := startMarketService(t, rest, stream, market)
+			<-fake.connected
+			subscriber := service.RegisterTickSubscriber()
+			defer subscriber.Close()
+			subscriber.Subscribe([]string{"BTCUSDT"})
+
+			// Nobody trades. The price is the last trade's, with its own time. It is
+			// no live tick: it moves no bar, adds no volume and fires no alert.
+			tick, kind := nextQuote(t, subscriber)
+			if kind != "snapshot" || tick.Bid != 96 || tick.TimeMSC != at || tick.Volume != 0 || tick.Source != market.Feed {
+				t.Fatalf("%s with %+v", kind, tick)
+			}
+			service.mu.RLock()
+			kept := len(service.tickHistory["BTCUSDT"])
+			service.mu.RUnlock()
+			if kept != 0 {
+				t.Fatalf("the alert history holds %d ticks", kept)
+			}
+			if quotes := service.Ticks([]string{"BTCUSDT"}).Ticks; len(quotes) != 1 || quotes[0].Bid != 96 {
+				t.Fatalf("REST quotes = %+v", quotes)
+			}
+		})
+	}
+}
+
+func TestALiveTradeIsNotReplacedByAnOlderOne(t *testing.T) {
+	fake, rest, stream := newFakeBinance(t)
+	now := time.Now().UnixMilli()
+	fake.trades = []aggTrade{{ID: 1, Price: "95", Quantity: "1", Time: now - 60_000}}
+	hold := make(chan struct{})
+	fake.holdTrades = hold
+	service := startService(t, rest, stream)
+	<-fake.connected
+	subscriber := service.RegisterTickSubscriber()
+	defer subscriber.Close()
+	subscriber.Subscribe([]string{"BTCUSDT"})
+	waitFor(t, "the read of the last trade", func() bool { return fake.tradeCalls.Load() > 0 })
+	fake.send(t, "btcusdt@aggTrade", map[string]any{
+		"e": "aggTrade", "E": now, "s": "BTCUSDT", "a": 2, "p": "97", "q": "1", "f": 2, "l": 2, "T": now, "m": true, "M": true,
+	})
+	if tick, kind := nextQuote(t, subscriber); kind != "tick" || tick.Bid != 97 {
+		t.Fatalf("%s with %+v", kind, tick)
+	}
+	close(hold)
+	time.Sleep(200 * time.Millisecond)
+	if quotes := service.StreamSnapshot([]string{"BTCUSDT"}).Ticks; len(quotes) != 1 || quotes[0].Bid != 97 {
+		t.Fatalf("the price went back: %+v", quotes)
+	}
+}
+
+func TestAPairPickedAgainShowsTheTradesItMissed(t *testing.T) {
+	fake, rest, stream := newFakeBinance(t)
+	at := time.Now().Add(-10 * time.Minute).UnixMilli()
+	fake.trades = []aggTrade{{ID: 1, Price: "95", Quantity: "1", Time: at}}
+	service := startService(t, rest, stream)
+	<-fake.connected
+	subscriber := service.RegisterTickSubscriber()
+	defer subscriber.Close()
+	subscriber.Subscribe([]string{"SHIBUSDT"})
+	if tick, _ := nextQuote(t, subscriber); tick.Bid != 95 {
+		t.Fatalf("first price %+v", tick)
+	}
+	subscriber.Unsubscribe([]string{"SHIBUSDT"})
+	waitFor(t, "unsubscribe", func() bool { return !fake.isSubscribed("shibusdt@aggTrade") })
+
+	fake.mu.Lock()
+	fake.trades = append(fake.trades, aggTrade{ID: 2, Price: "98", Quantity: "1", Time: at + 60_000})
+	fake.mu.Unlock()
+	subscriber.Subscribe([]string{"SHIBUSDT"})
+	waitFor(t, "the newer trade", func() bool { tick, _ := nextQuote(t, subscriber); return tick.Bid == 98 })
+
+	// A price nobody looks at any more is forgotten.
+	subscriber.Unsubscribe([]string{"SHIBUSDT"})
+	service.prune(time.Now())
+	if quotes := service.StreamSnapshot([]string{"SHIBUSDT"}).Ticks; len(quotes) != 0 {
+		t.Fatalf("still holds %+v", quotes)
 	}
 }

@@ -89,6 +89,11 @@ func (c *restClient) backOff(wait time.Duration) {
 }
 
 func (c *restClient) get(ctx context.Context, path string, query url.Values, out any) error {
+	return c.getPath(ctx, c.apiPath+path, query, out)
+}
+
+// getPath is get for an endpoint of another API version.
+func (c *restClient) getPath(ctx context.Context, path string, query url.Values, out any) error {
 	if blocked := c.blocked(); blocked > 0 {
 		return fmt.Errorf("%w for %s", errRateLimited, blocked.Round(time.Second))
 	}
@@ -100,7 +105,7 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 	}
 	defer func() { <-c.slots }()
 
-	endpoint := c.baseURL + c.apiPath + path
+	endpoint := c.baseURL + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
@@ -410,6 +415,31 @@ type aggTrade struct {
 	Price    string `json:"p"`
 	Quantity string `json:"q"`
 	Time     int64  `json:"T"`
+}
+
+// lastAggTrade is Market.lastTrade of the spot market. False: never traded.
+func lastAggTrade(ctx context.Context, c *restClient, symbol string) (trade, bool, error) {
+	var rows []aggTrade
+	err := c.get(ctx, "/aggTrades", url.Values{"symbol": {symbol}, "limit": {"1"}}, &rows)
+	if err != nil || len(rows) == 0 {
+		return trade{}, false, err
+	}
+	last := rows[len(rows)-1]
+	parsed, ok := parseTrade(last.Price, last.Quantity, last.Time)
+	return parsed, ok, nil
+}
+
+// tickerPrice is Market.lastTrade of the futures market.
+func tickerPrice(ctx context.Context, c *restClient, symbol string) (trade, bool, error) {
+	var last struct {
+		Price string `json:"price"`
+		Time  int64  `json:"time"`
+	}
+	if err := c.getPath(ctx, "/fapi/v2/ticker/price", url.Values{"symbol": {symbol}}, &last); err != nil {
+		return trade{}, false, err
+	}
+	parsed, ok := parseTrade(last.Price, "0", last.Time)
+	return parsed, ok, nil
 }
 
 // aggTrades reads trades from startTimeMS on, up to maxPages pages.

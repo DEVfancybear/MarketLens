@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -21,6 +22,9 @@ const (
 	streamsPerMessage = 200
 	// readTimeout recycles a silent socket (Binance pings every 20 s).
 	readTimeout = 70 * time.Second
+	// lastTradeReads is how many symbols' last trades are read at once.
+	lastTradeReads    = 4
+	lastTradesTimeout = time.Minute
 )
 
 func (s *Service) requestSync() {
@@ -253,15 +257,22 @@ func (s *Service) syncOnce(conn *websocket.Conn) (bool, error) {
 	if err := s.sendControl(conn, method, params); err != nil {
 		return false, err
 	}
+	opened := make([]string, 0, len(params))
 	s.mu.Lock()
 	for _, stream := range params {
 		if method == "SUBSCRIBE" {
 			s.active[stream] = struct{}{}
+			if symbol, ok := strings.CutSuffix(stream, "@aggTrade"); ok {
+				opened = append(opened, marketfeed.NormalizeSymbol(symbol))
+			}
 		} else {
 			delete(s.active, stream)
 		}
 	}
 	s.mu.Unlock()
+	if len(opened) > 0 {
+		go s.showLastTrades(opened, time.Now().UnixMilli())
+	}
 	// One more pass: the rest of the diff, then the backfills of this set.
 	return true, nil
 }
@@ -404,6 +415,57 @@ func (s *Service) applyTick(tick marketfeed.Tick) {
 		Tick:      &tick,
 		UpdatedAt: updatedAt,
 	})
+}
+
+// showLastTrades gives browsers the newest trade of symbols whose trade stream
+// opened at openedMS. The stream brings only trades from then on, and a quiet
+// pair may not trade for minutes: its price stayed empty, or as old as the last
+// time somebody looked at it.
+func (s *Service) showLastTrades(symbols []string, openedMS int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), lastTradesTimeout)
+	defer cancel()
+	var wait sync.WaitGroup
+	defer wait.Wait()
+	for _, symbol := range symbols {
+		select {
+		case s.lastTradeSlots <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		wait.Go(func() {
+			defer func() { <-s.lastTradeSlots }()
+			s.mu.RLock()
+			traded := s.ticks[symbol].ReceivedAt >= openedMS
+			s.mu.RUnlock()
+			if traded {
+				return
+			}
+			last, ok, err := s.market.lastTrade(ctx, s.rest, symbol)
+			if err != nil {
+				log.Warn().Err(err).Str("market", s.market.Feed).Str("symbol", symbol).Msg("Binance last trade read failed")
+			} else if ok {
+				s.applyLastTrade(symbol, last)
+			}
+		})
+	}
+}
+
+// applyLastTrade shows a trade read from REST unless a newer one is known. It
+// goes out as a snapshot, not as a live tick, and not into the alert history:
+// its volume is in the bars already, and it may be older than an alert.
+func (s *Service) applyLastTrade(symbol string, last trade) {
+	last.quantity = 0
+	tick := coalesceTrades(s.market.Feed, symbol, []trade{last})[0]
+	tick.ReceivedAt = time.Now().UTC().UnixMilli()
+	s.mu.Lock()
+	known := s.ticks[symbol].TimeMSC >= tick.TimeMSC
+	if !known {
+		s.ticks[symbol] = tick
+	}
+	s.mu.Unlock()
+	if !known {
+		s.hub.Publish(symbol, s.StreamSnapshot([]string{symbol}))
+	}
 }
 
 // applyKline upserts the streamed bar into the series cache. Only a bar that

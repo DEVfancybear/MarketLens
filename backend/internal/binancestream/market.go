@@ -1,6 +1,7 @@
 package binancestream
 
 import (
+	"context"
 	"net/url"
 	"strings"
 
@@ -22,6 +23,10 @@ type Market struct {
 	WSURL   string
 	// apiPath prefixes the REST endpoints (/api/v3/klines, /fapi/v1/klines).
 	apiPath string
+	// lastTrade reads a symbol's newest trade from the cheapest endpoint that
+	// has its time: futures charge 20 of their request limit for aggTrades and
+	// 1 for the price ticker, spot has no time in that ticker.
+	lastTrade func(ctx context.Context, rest *restClient, symbol string) (trade, bool, error)
 	// exchangeInfoQuery narrows exchangeInfo (spot: trading spot pairs only).
 	exchangeInfoQuery url.Values
 	// contractTypes keeps only these contracts (futures: perpetuals); empty
@@ -41,6 +46,7 @@ var Spot = Market{
 	RESTURL:            "https://api.binance.com",
 	WSURL:              "wss://stream.binance.com:9443/stream",
 	apiPath:            "/api/v3",
+	lastTrade:          lastAggTrade,
 	exchangeInfoQuery:  url.Values{"permissions": {"SPOT"}, "symbolStatus": {"TRADING"}},
 	pathRoot:           "Crypto\\Binance\\",
 	defaultQuoteAssets: "USDT,USDC,FDUSD,BTC,ETH",
@@ -51,12 +57,13 @@ var Spot = Market{
 // endpoint still acknowledges SUBSCRIBE but sends no trades or klines
 // (measured 2026-12-11).
 var USDMFutures = Market{
-	Feed:    "binance-futures",
-	Label:   "Binance Futures",
-	Suffix:  ".P",
-	RESTURL: "https://fapi.binance.com",
-	WSURL:   "wss://fstream.binance.com/market/stream",
-	apiPath: "/fapi/v1",
+	Feed:      "binance-futures",
+	Label:     "Binance Futures",
+	Suffix:    ".P",
+	RESTURL:   "https://fapi.binance.com",
+	WSURL:     "wss://fstream.binance.com/market/stream",
+	apiPath:   "/fapi/v1",
+	lastTrade: tickerPrice,
 	// TRADIFI_PERPETUAL are perpetuals on stocks and commodities (gold...).
 	contractTypes: map[string]struct{}{
 		"PERPETUAL":         {},

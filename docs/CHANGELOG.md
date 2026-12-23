@@ -4,6 +4,11 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Binance symbols show their price at once (2026-12-23)
+
+- The last trade of a symbol is read when its stream opens; the details panel and the watchlist showed a dash until the next trade.
+- Files Modified: `backend/internal/binancestream/{market,rest,service,stream}.go`, `service_test.go`. **Needs a backend redeploy.**
+
 ### Fix - Slow loads: Binance history and page open (2026-12-23)
 
 - Long Binance windows are read with all their pages at once; a request without an answer for 0.8 s is sent again on another connection.

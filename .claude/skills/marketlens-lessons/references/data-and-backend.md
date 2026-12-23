@@ -1113,6 +1113,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Compare with the page by page read on real history, closed bars only: the running bar differs between any two reads.
 - Where: `binancestream/rest.go` `klineSpans`, `rest_test.go`. Added: 2026-12-23.
 
+### A trade stream has no price until somebody trades: read the last trade when it opens
+- Symptom: the details panel and the watchlist showed a dash for quiet Binance pairs for more than 14 s, BTCUSDT for 1-2 s.
+- Cause: `@aggTrade` sends only trades from the subscription on; the backend's first `snapshot` had no tick.
+- Do: after SUBSCRIBE read the newest trade (`Market.lastTrade`), subscribe first so no trade falls in between. Send it as `snapshot`,
+  never as `tick`: the page counts a `tick` as live (volume, alerts). Keep it out of `tickHistory`. A newer live trade wins.
+- Look up the request weight: futures `aggTrades` costs 20 of 2400 a minute, `/fapi/v2/ticker/price` 1. The spot price ticker has no time.
+- Probing: spot and futures use the same raw name (`BTCUSDT`); look at the socket's URL before calling a tick the wrong symbol's.
+- Where: `binancestream/stream.go` `showLastTrades`, `service_test.go`. Added: 2026-12-23.
+
 ### Ask again when a kept connection stays silent
 - Symptom: one history request in production had no answer for 20 s, the client's whole time limit.
 - Cause: likely a dead kept connection: nothing fails, the request just waits. Go repeats a request by itself only

@@ -344,7 +344,8 @@ TRADING `PERPETUAL` and `TRADIFI_PERPETUAL` contracts of `BINANCE_FUTURES_QUOTE_
 (quarterlies are left out). Per market: One combined-stream WebSocket (at most 5 control messages/s and 1000
 streams) carries `aggTrade` for symbols browsers or alerts stream and `kline_<interval>` for
 series read in the last 30 minutes. Trades are coalesced per 100 ms into low/high/last ticks
-(volume = traded quantity). Klines keep the cached latest window current, so the browser's
+(volume = traded quantity). When a symbol's trade stream opens, its newest trade is read from
+REST and sent as a snapshot (`showLastTrades`), so a quiet pair has a price at once. Klines keep the cached latest window current, so the browser's
 periodic latest-bars refresh is a memory read. History goes to REST once (single-flight,
 429/418 back-off); a window longer than Binance's 1000 bars is read as spans of time at once
 (`klineSpans`), and a silent request is sent again on a second connection (`fetch`). Older

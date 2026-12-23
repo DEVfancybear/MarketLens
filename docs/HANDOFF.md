@@ -2,11 +2,24 @@
 
 Last updated: 2026-12-23.
 
+## A Binance symbol had no price until its next trade (2026-12-23)
+
+Found on production while the fix below was checked. **Needs a backend redeploy.** The page did not change.
+
+- The details panel and the watchlist showed a dash for a Binance symbol until somebody traded it: BTCUSDT 1.1-2 s, ONTUSDT, KAVAUSDT and
+  RUNEUSDT longer than 14 s. The chart had its candles all the time. MT5 symbols have a price at once (the sidecar keeps the last tick).
+- Cause: the trade stream brings only trades from the subscription on, and the backend had nothing to put in the first message.
+- Now `syncOnce` reads the newest trade of every symbol whose trade stream just opened (`showLastTrades`, `Market.lastTrade`): spot `aggTrades`
+  with one row, futures `/fapi/v2/ticker/price`. It is a real trade with its own time. It goes out as a `snapshot`: no live tick, no volume,
+  not in the alert history. A newer live trade is never replaced. Four reads at once, so chart history keeps half of the REST calls.
+- Measured on real Binance from the user's PC: a price after 0.3-0.4 s on nine quiet and busy pairs, 60 new pairs together within 2 s.
+- Tests: `service_test.go` (`TestAQuietPairShowsItsLastTradeAtOnce`, `TestALiveTradeIsNotReplacedByAnOlderOne`, `TestAPairPickedAgainShowsTheTradesItMissed`).
+
 ## Slow loads: Binance history, page open (2026-12-23)
 
 The user asked to fix every slow load. Everything a user does was measured on production first; two causes were worth fixing.
 
-- Binance history (`binancestream/rest.go`, **needs a backend redeploy**): Binance returns at most 1000 bars a request, and the pages were read
+- Binance history (`binancestream/rest.go`, on production since 2026-12-23): Binance returns at most 1000 bars a request, and the pages were read
   one after the other. A first indicator on a Binance symbol waited 0.4-1.7 s for 5100 bars (MT5: 0.06-0.37 s). The pages are now spans of
   time read together (`klineSpans`). Months have no fixed length, and a pair whose trading was halted leaves gaps: these go on page by page.
 - A Binance request that got no answer held the chart for the whole 20 s limit (seen once on production, cause not proven: a dead kept
@@ -19,6 +32,8 @@ The user asked to fix every slow load. Everything a user does was measured on pr
   the candles after 0.58 s (0.69); a first visit 0.26 s (0.46) and 1.17 s (1.19, the scripts decide there). Push routes still answer.
 - Measured, before and after, on real Binance from the user's PC: 5100 bars of 8 pairs 0.82-1.73 s, now 0.29-0.59 s (one of 1.5 s). Closed bars are
   identical to the page by page read in 22 cases of spot and futures; only the running bar moves between two reads.
+- Checked after the redeploy: 5000 bars 0.37-0.61 s where 1000 bars take 0.21-0.33 s; the first indicator with 5000 bars before the chart 0.40-1.03 s
+  (median 0.54 s) on 12 pairs. 4999 closed bars of each of 6 pairs equal Binance's. Pine numbers and Replay answers did not change.
 - Looked at and left: watchlist, interval and range clicks 22-113 ms; search 114-436 ms; MT5 first reads of 32 symbols up to 0.9 s, some 1.5 s (MT5 builds
   the timeframe). A stock's days from the API's `1D` bars instead of 30m pages are the same days but not faster. Smaller pages for that panel
   save a chart 0.17 s only when both reads meet in the single MT5 slot.

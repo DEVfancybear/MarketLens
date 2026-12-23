@@ -94,6 +94,9 @@ type Service struct {
 	backfillPending map[string]time.Time
 	backfillFrom    map[string]int64
 
+	// lastTradeSlots leaves most of the REST calls to chart history.
+	lastTradeSlots chan struct{}
+
 	flightsMu sync.Mutex
 	flights   map[string]*flight
 
@@ -172,6 +175,7 @@ func NewService(cfg Config) *Service {
 		flights:         make(map[string]*flight),
 		active:          make(map[string]struct{}),
 		wake:            make(chan struct{}, 1),
+		lastTradeSlots:  make(chan struct{}, lastTradeReads),
 	}
 	s.hub = marketfeed.NewHub(cfg.Market.Feed, s)
 	return s
@@ -570,11 +574,18 @@ func (s *Service) prune(now time.Time) {
 	}
 	// Retained ticks follow the streams: a symbol nobody streams any more
 	// would otherwise keep up to MaxRetainedTicksPerSymbol ticks forever.
-	for symbol := range s.tickHistory {
+	unread := func(symbol string) bool {
 		_, sticky := s.stickyTrades[symbol]
 		_, open := browser[symbol]
-		if !sticky && !open {
+		return !sticky && !open
+	}
+	for symbol := range s.tickHistory {
+		if unread(symbol) {
 			delete(s.tickHistory, symbol)
+		}
+	}
+	for symbol := range s.ticks {
+		if unread(symbol) {
 			delete(s.ticks, symbol)
 		}
 	}
