@@ -15,6 +15,8 @@ The user asked to fix every slow load. Everything a user does was measured on pr
 - Page open (Vercel deploys it): the page's HTML was made in Washington (`iad1`) for a user who enters in Hong Kong, about 0.28 s of the
   0.34 s. `frontend/vercel.json` moves that one function to `hkg1`. The push and notification routes stay: they talk to Firestore, whose
   region is not recorded here. The page also asks the browser to connect to the API early (`apiOrigin.ts`, `preconnect` in `layout.tsx`).
+  Checked on production after the deploy (commit 93d15c58, `x-vercel-id: hkg1::hkg1`): a later visit has the HTML after 0.14 s (0.34 before) and
+  the candles after 0.58 s (0.69); a first visit 0.26 s (0.46) and 1.17 s (1.19, the scripts decide there). Push routes still answer.
 - Measured, before and after, on real Binance from the user's PC: 5100 bars of 8 pairs 0.82-1.73 s, now 0.29-0.59 s (one of 1.5 s). Closed bars are
   identical to the page by page read in 22 cases of spot and futures; only the running bar moves between two reads.
 - Looked at and left: watchlist, interval and range clicks 22-113 ms; search 114-436 ms; MT5 first reads of 32 symbols up to 0.9 s, some 1.5 s (MT5 builds
