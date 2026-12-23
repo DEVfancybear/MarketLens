@@ -37,6 +37,7 @@ User: "fix hết bugs", what the production check of the section below brought u
   empty catalog and `disabled: true`, which the page takes like the 404 before. **Gone only after a backend redeploy**, which is not urgent.
 - 409 on quick clicks on Previous bar: the command after two steps back went out with the version in the store, which waits for the bars of the
   step before. `sendVersionedReplayCommand` now goes on from the version of the last reply. It was sent again before, so nothing was lost.
+  Checked on production (`9a5d1df4`): 4 and 8 quick clicks go back 4 and 8 bars, every command answers 200.
 - `replayMultiChartAvailability.spec.ts` failed once in a full run: it pressed Enter before the chart had its bars. It waits for them now, and so does
   `mobileReplay.spec.ts`.
 - Go tests, 1,621 unit tests and the whole browser suite pass (201, 28 opt-in ones skipped).
