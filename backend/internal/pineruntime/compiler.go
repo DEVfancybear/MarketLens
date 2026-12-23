@@ -126,6 +126,7 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 	resp.Result = result
 	resp.Errors = append(resp.Errors, errors...)
 	applyIndicatorOutputPresentation(&resp.Result, meta, req.StyleOverrides)
+	noteLabelsAhead(resp.Result.Labels, req.Candles)
 	if req.ReplayCutoff != nil {
 		resp.Result = clampIndicatorResultToReplay(resp.Result, *req.ReplayCutoff)
 	}

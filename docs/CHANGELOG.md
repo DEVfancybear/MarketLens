@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Labels and marks after the last bar in Replay (2026-12-23)
+
+- Replay shows labels and marks that a script puts after the last bar (`label.new(bar_index + n)`, `plotshape(offset = n)`), as the live chart does,
+  also while the bars of a fast Replay are drawn.
+- Files Modified: `backend/internal/pineruntime/{replay_cutoff,compiler,models,plot_marks}.go`;
+  `frontend/src/components/chart/{barPlace,pineLabelPrimitive,pineMarkPrimitive,indicatorTextLayer}.ts`, `types/indicators.ts`, tests.
+  **Needs a backend redeploy.**
+
 ### Fix - Pine `bar_index` that changed with a reload (2026-12-23)
 
 - The bars before the chart are read in pages until a script's window is full (one page holds at most 5000 bars, a window up to 6000).

@@ -145,6 +145,9 @@ Last updated: 2026-12-22.
   A `fill()` with several colours and na bars can differ by a quarter of a bar beside such a bar: TradingView paints all areas of a colour
   together, the chart run after run. `plot(offset = n)` with a positive `n` loses its points after the last bar. The settings
   dialog has no "Calculated bars" field for `calc_bars_count`.
+- Replay from 2x on computes a step of several bars at once and draws them one by one (2026-12-23): until the last of them is drawn, the ends
+  of lines and the labels after the last bar already have the price of the step's end, and a mark of the last bar alone
+  (`plotshape(barstate.islast, offset = n)`) is not shown.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
   timeframe for a script with drawings, ends with an error (shown behind the indicator's title since 2026-12-23).

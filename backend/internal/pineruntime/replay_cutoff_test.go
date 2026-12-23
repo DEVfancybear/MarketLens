@@ -1,11 +1,13 @@
 package pineruntime
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"testing"
+)
 
-func TestClampIndicatorResultToReplayClipsContinuousSeriesAndLabels(t *testing.T) {
+func TestClampIndicatorResultToReplayClipsContinuousSeries(t *testing.T) {
 	extendToVisibleRange := true
-	pastLabelTime := int64(120)
-	futureLabelTime := int64(180)
 	result := clampIndicatorResultToReplay(IndicatorResult{
 		ID: "common-replay",
 		Series: []IndicatorSeries{
@@ -19,11 +21,6 @@ func TestClampIndicatorResultToReplayClipsContinuousSeriesAndLabels(t *testing.T
 				},
 			},
 		},
-		Labels: []IndicatorOverlayLabel{
-			{Key: "past", Time: &pastLabelTime},
-			{Key: "future", Time: &futureLabelTime},
-			{Key: "price-only"},
-		},
 	}, 150)
 
 	if len(result.Series) != 1 || len(result.Series[0].Data) != 2 {
@@ -36,8 +33,39 @@ func TestClampIndicatorResultToReplayClipsContinuousSeriesAndLabels(t *testing.T
 	if result.Series[0].ExtendToVisibleRange == nil || !*result.Series[0].ExtendToVisibleRange {
 		t.Fatalf("replay dropped the reference guide flag: %+v", result.Series[0])
 	}
-	if len(result.Labels) != 2 || result.Labels[0].Key != "past" || result.Labels[1].Key != "price-only" {
-		t.Fatalf("clipped labels = %+v", result.Labels)
+}
+
+// What a script puts after the last bar is in the answer of a Replay as in that
+// of a live chart with the same bars, and nothing of a bar after the cutoff is.
+func TestReplayAnswersLikeALiveChartOfTheSameBars(t *testing.T) {
+	all := sampleCandles(120)
+	bars := all[:100]
+	last := bars[99].Time
+	for name, body := range map[string]string{
+		"labels": "if barstate.islast\n    label.new(bar_index + 5, high, str.tostring(close))\n    label.new(bar_index, low, \"now\")",
+		// The only mark stands after the last bar.
+		"mark":  "plotshape(barstate.islast, offset = 3)",
+		"marks": "plotshape(bar_index % 4 == 0, offset = 7)\nplotchar(bar_index % 3 == 0, char = \"x\", offset = 5)\nplotarrow(close - open, offset = 2)",
+		"line":  "if barstate.islast\n    line.new(bar_index - 9, high, bar_index + 8, low)\n    box.new(bar_index + 2, high, bar_index + 8, low)",
+	} {
+		request := CompileRequest{Symbol: "EURUSDm", Timeframe: "1m", SourceCode: "//@version=6\nindicator(\"" + name + "\", overlay = true)\n" + body}
+		live, replay := request, request
+		live.Candles, replay.Candles, replay.ReplayCutoff = bars, all, &last
+		want, got := Compile(context.Background(), live), Compile(context.Background(), replay)
+		if len(want.Errors)+len(got.Errors) > 0 {
+			t.Fatalf("%s: %v %v", name, want.Errors, got.Errors)
+		}
+		wantJSON, _ := json.Marshal(want.Result)
+		gotJSON, _ := json.Marshal(got.Result)
+		if string(gotJSON) != string(wantJSON) {
+			t.Errorf("%s in Replay:\n%s\nlive:\n%s", name, gotJSON, wantJSON)
+		}
+		if name == "labels" && (len(got.Result.Labels) != 2 || got.Result.Labels[0].Ahead != 5 || got.Result.Labels[1].Ahead != 0) {
+			t.Errorf("labels = %+v, want the first five bars after the last one", got.Result.Labels)
+		}
+		if name == "mark" && (len(got.Result.Series) != 1 || len(got.Result.Series[0].Mark.Ahead) != 1 || got.Result.Series[0].Mark.Offset != 3) {
+			t.Errorf("series = %+v, want one mark after the last bar", got.Result.Series)
+		}
 	}
 }
 

@@ -37,10 +37,26 @@ func candlesThroughReplayCutoff(candles []Candle, cutoff int64) []Candle {
 	return candles[:last]
 }
 
-// clampIndicatorResultToReplay removes future primitives and clips a segment
-// crossing the replay boundary. A box/line that started before the boundary
-// therefore remains visible up to the selected candle, while a primitive that
-// only forms in the future disappears completely.
+// noteLabelsAhead counts the bars from the last one to the labels after it.
+func noteLabelsAhead(labels []IndicatorOverlayLabel, candles []Candle) {
+	if len(candles) == 0 {
+		return
+	}
+	last, step := candles[len(candles)-1].Time, candleStepSeconds(candles)
+	for index := range labels {
+		if at := labels[index].Time; at != nil && *at > last {
+			labels[index].Ahead = int((*at - last + step - 1) / step)
+		}
+	}
+}
+
+// clampIndicatorResultToReplay clips the points of series at the replay
+// boundary: a segment that crosses it ends there.
+//
+// Labels and marks after the last bar (label.new(bar_index + 5), plotshape with
+// a positive offset) stay, as in a live chart and as the part of a line or box
+// after that bar does. They tell nothing of the future: the script ran on the bars
+// up to the boundary only.
 //
 // Reference guides (hline/fill, ExtendToVisibleRange) keep their flag: they
 // are one constant level with no future value, and the chart paints them
@@ -51,25 +67,12 @@ func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) Indicato
 	series := make([]IndicatorSeries, 0, len(result.Series))
 	for _, item := range result.Series {
 		item.Data = clipLinePointsToReplay(item.Data, cutoff, replaySeriesCanInterpolate(item.Type))
-		if len(item.Data) == 0 {
+		if len(item.Data) == 0 && (item.Mark == nil || len(item.Mark.Ahead) == 0) {
 			continue
-		}
-		if item.Mark != nil && len(item.Mark.Ahead) > 0 {
-			mark := *item.Mark
-			mark.Ahead = clipLinePointsToReplay(mark.Ahead, cutoff, false)
-			item.Mark = &mark
 		}
 		series = append(series, item)
 	}
-	labels := make([]IndicatorOverlayLabel, 0, len(result.Labels))
-	for _, label := range result.Labels {
-		if label.Time != nil && *label.Time > cutoff {
-			continue
-		}
-		labels = append(labels, label)
-	}
 	result.Series = series
-	result.Labels = labels
 	return result
 }
 

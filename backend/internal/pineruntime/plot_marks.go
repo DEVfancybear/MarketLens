@@ -68,7 +68,7 @@ func (vm *statefulVM) lookSeries(plot *statefulPlot) []IndicatorSeries {
 			}
 		}
 	}
-	mark.Ahead = ahead
+	mark.Offset, mark.Ahead = max(0, plot.offset), ahead
 	if len(colors) == 0 || len(colors) == 1 && first == "transparent" && len(mark.TextColors) == 0 {
 		return nil
 	}

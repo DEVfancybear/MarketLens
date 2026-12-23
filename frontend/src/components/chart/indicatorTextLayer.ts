@@ -37,11 +37,7 @@ function placed(
 ): Pick<Placed, "labels" | "data"> {
   const known = placedByLabels.get(labels);
   if (known?.candles === candles && known.cutoff === cutoff) return known;
-  const last = candles[candles.length - 1]?.time ?? 0;
-  const shown = cutoff == null || last <= cutoff
-    ? labels
-    : labels.filter((label) => (label.time ?? last) <= cutoff);
-  const onBars = placeLabels(shown, candles);
+  const onBars = placeLabels(labels, candles, cutoff);
   const anchor = lastAtPrice(onBars);
   const next = {
     candles, cutoff, labels: onBars,

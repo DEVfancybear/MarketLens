@@ -147,15 +147,30 @@ test("location.top and location.bottom are where the margins of the scale begin"
   assert.deepEqual(drawn(), [[30, 65]]);
 });
 
-test("marks to come stand after the last bar, but not in the past of a Replay", () => {
+test("marks to come stand after the last bar, in a Replay after the last one drawn", () => {
   const ahead = [{ time: 540, value: 10 }, { time: 660, value: 10 }];
   const { primitive, drawn } = attached({ from: 5, to: 12 });
   const style = pineMarkStyleFor(series({}, { ahead }), candles, undefined);
   assert.deepEqual(style.ahead.map((item) => [item.time, item.ahead]), [[540, 0], [540, 2]]);
   primitive.update([], style);
   assert.deepEqual(drawn(), [[90, 75], [110, 75]]);
-  assert.equal(pineMarkStyleFor(series({}, { ahead }), candles, 300).ahead.length, 0);
-  assert.equal(pineMarkStyleFor(series({}, { ahead }), candles, 540).ahead.length, 2);
+
+  // A fast Replay draws the bars of a step one by one. The script ran up to 540; its
+  // marks stand two bars after their own.
+  const data = [300, 360, 420, 540].map((time) => ({ time, value: 20 }));
+  const places = (cutoff: number) => pineMarkStyleFor(series({ data }, { ahead: [ahead[1]], offset: 2 }), candles, cutoff)
+    .ahead.map((item) => [item.time, item.ahead]);
+  assert.deepEqual(places(300), [[300, 1], [300, 2]], "those of the bars 240 and 300, not that of 420");
+  assert.deepEqual(places(420), [[420, 2]]);
+  assert.deepEqual(places(540), [[540, 2]]);
+  assert.deepEqual(places(-60), []);
+  // They tell nothing of the bars that are not drawn: their price is that of the last one.
+  const priced = candles.map((candle, index) => ({ ...candle, high: 50 + index, low: 40 - index }));
+  const price = (look: Partial<IndicatorPlotMark>, base?: number) =>
+    pineMarkStyleFor(series({ data: [{ time: 360, value: 20, base }] }, { offset: 2, ...look }), priced, 300).ahead[0].point.value;
+  assert.deepEqual([price({}), price({ location: "belowbar" }), price({ location: "absolute" })], [55, 35, 20]);
+  const arrow: Partial<IndicatorPlotMark> = { kind: "arrow", location: undefined };
+  assert.deepEqual([price(arrow, 1), price(arrow, -1)], [35, 55]);
 });
 
 test("a tick that changes no look asks for no repaint of its own", () => {

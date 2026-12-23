@@ -9,7 +9,7 @@ import type {
 } from "lightweight-charts";
 import type { Candle } from "@/types/market";
 import type { IndicatorPlotMark, IndicatorSeries, LinePoint } from "@/types/indicators";
-import { barPlace, type BarPlace } from "./barPlace";
+import { barPlace, drawnBars, type BarPlace } from "./barPlace";
 import { plainDataEqual } from "./plainDataEqual";
 import { layoutPineMark, paintPineArrows, paintPineMarks, type MarkLayout, type MarkPlace } from "./pineMarkShapes";
 import { pineProjection, repaintPane } from "./pineProjection";
@@ -43,19 +43,35 @@ export function usesPineMarkRenderer(series: Pick<IndicatorSeries, "type" | "mar
   return series.type === "marks" && series.mark !== undefined;
 }
 
-/** `cutoff`: in Replay, the bar up to which the chart is drawn. */
+/** The price of a mark that stands after `bar`, which is the last one drawn. */
+function priceAfter({ kind, location }: Omit<IndicatorPlotMark, "ahead">, { value, base = 0 }: LinePoint, bar: Candle): number {
+  if (location === "abovebar" || (kind === "arrow" && base < 0)) return bar.high;
+  return location === "belowbar" || kind === "arrow" ? bar.low : value;
+}
+
+/**
+ * `cutoff`: in Replay, the bar up to which the chart is drawn. The script may have
+ * run on bars after it: a mark is there once its own bar is, `offset` bars before it.
+ */
 export function pineMarkStyleFor(
-  { color, mark }: Pick<IndicatorSeries, "color" | "mark">,
+  { color, mark, data }: Pick<IndicatorSeries, "color" | "mark" | "data">,
   candles: readonly Candle[],
   cutoff: number | undefined,
 ): PineMarkStyle {
   const { ahead, ...look } = mark!;
-  const last = candles[candles.length - 1]?.time ?? 0;
-  if (!ahead || (cutoff != null && last > cutoff)) return { mark: look, color, ahead: NO_MARKS };
+  if (!ahead && !look.offset) return { mark: look, color, ahead: NO_MARKS };
+  const drawn = drawnBars(candles, cutoff);
+  if (drawn === 0) return { mark: look, color, ahead: NO_MARKS };
+  const bar = candles[drawn - 1];
+  const waiting = drawn < candles.length;
+  let first = data.length;
+  while (waiting && first > 0 && data[first - 1].time > bar.time) first -= 1;
   const placed: MarkAhead[] = [];
-  for (const point of ahead) {
-    const place = barPlace(candles, point.time);
-    if (place) placed.push({ point: point as LinePoint & { time: Time }, ...place });
+  for (const point of [...data.slice(first), ...(ahead ?? [])]) {
+    const place = barPlace(candles, point.time, drawn);
+    if (!place || (waiting && place.ahead > (look.offset ?? 0))) continue;
+    const value = waiting && place.ahead > 0 ? priceAfter(look, point, bar) : point.value;
+    placed.push({ point: { ...point, value } as LinePoint & { time: Time }, ...place });
   }
   return { mark: look, color, ahead: placed };
 }

@@ -286,7 +286,8 @@ func TestMarksToComeInReplay(t *testing.T) {
 	response := Compile(t.Context(), CompileRequest{
 		SourceCode: "//@version=6\nindicator(\"r\")\nplotshape(true, offset = 1)", Candles: candles, ReplayCutoff: &cutoff,
 	})
-	if got := plottedMarks(response.Result, candles); len(got) != 1 || got[0] != "abovebar 1=4 2=9" {
+	// The mark after the last bar has that bar's price: nothing of bar 3 is known.
+	if got := plottedMarks(response.Result, candles); len(got) != 1 || got[0] != "abovebar 1=4 2=9 | 3=9" {
 		t.Errorf("marks = %q", got)
 	}
 }

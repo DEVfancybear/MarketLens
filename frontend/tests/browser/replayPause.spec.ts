@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 /**
  * Pause while a 10x batch is still being drawn. The backend revealed the whole
@@ -208,4 +209,87 @@ test("a symbol picked during Replay has its current price in the title", async (
     return page.title();
   }).toMatch(/^EURCZK 1\.21000/);
   await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1));
+});
+
+/** What the backend answers for a label at `bar_index + 3` on the last bar and `plotshape(true, offset = 5)`. */
+async function installScript(page: Page) {
+  const script = { type: "fixture-ahead", name: "Fixture Ahead" };
+  await page.addInitScript(({ type, name }) => {
+    window.localStorage.setItem("ui", JSON.stringify({ theme: "dark" }));
+    window.localStorage.setItem("indicators", JSON.stringify([{ id: "ahead", type, name, visible: true, separatePane: false }]));
+  }, script);
+  await page.route("**/api/v1/indicator-runtime/**", async (route) => {
+    if (route.request().url().endsWith("/catalog")) {
+      return fulfillJson(route, {
+        indicators: [{ ...script, overlay: true, shortTitle: script.name, inputs: [], styles: [], requiresHistoryContext: false, sourceAvailable: false }],
+        errors: [],
+      });
+    }
+    await fulfillIndicatorRuntimeCompute(route, ({ indicatorId, candles = [], replayCutoff = Infinity }) => {
+      const bars = candles.filter(({ time }) => time <= replayCutoff);
+      const last = bars.at(-1);
+      if (!last) return { result: { id: indicatorId, series: [] }, errors: [] };
+      const marks = bars.map(({ time, close }) => ({ time: time + (5 * STEP_MS) / 1000, value: close }));
+      return {
+        result: {
+          id: indicatorId,
+          series: [{
+            key: "mark", type: "marks", color: "#ff00ff", lastValueVisible: false, statusLineVisible: false,
+            data: marks.filter(({ time }) => time <= last.time),
+            mark: { kind: "shape", shape: "square", location: "absolute", size: "tiny", offset: 5, ahead: marks.filter(({ time }) => time > last.time) },
+          }],
+          labels: [{ key: "label", time: last.time + (3 * STEP_MS) / 1000, ahead: 3, price: last.close * 1.0005, text: "", color: "#000000", backgroundColor: "#00ff00", style: "label.style_square", size: "normal" }],
+        },
+        errors: [],
+      };
+    });
+  });
+}
+
+/** Look at every frame for `ms`: how many had no label, and how many no mark further to the right than it. */
+const framesWithout = (page: Page, ms: number) => page.evaluate(async (duration) => {
+  const seen = { frames: 0, label: 0, mark: 0 };
+  const canvases = Array.from(document.querySelectorAll<HTMLCanvasElement>(".tv-lightweight-charts canvas"))
+    .filter((canvas) => canvas.clientWidth > 300 && canvas.clientHeight > 200);
+  for (const end = performance.now() + duration; performance.now() < end;) {
+    await new Promise((done) => requestAnimationFrame(done));
+    let label = -1;
+    let mark = -1;
+    for (const canvas of canvases) {
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      for (let index = 0; index < data.length; index += 16) {
+        if (data[index + 3] < 200) continue;
+        if (data[index] < 3 && data[index + 1] > 252 && data[index + 2] < 3) label = Math.max(label, (index / 4) % canvas.width);
+        if (data[index] > 252 && data[index + 1] < 3 && data[index + 2] > 252) mark = Math.max(mark, (index / 4) % canvas.width);
+      }
+    }
+    seen.frames += 1;
+    if (label < 0) seen.label += 1;
+    if (mark <= label) seen.mark += 1;
+  }
+  return seen;
+}, ms);
+
+test("a label and a mark after the last bar stay while the bars of a fast Replay are drawn", async ({ page }) => {
+  await installScript(page);
+  const backend = await installBackend(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => chartPrice(page), { timeout: 45_000 }).not.toBeNull();
+  await page.waitForFunction(() => Boolean(window.__replaySelectionTest));
+  await page.evaluate(() => window.__replaySelectionTest!.begin());
+  await page.getByRole("slider", { name: "Replay start bar" }).press("Enter");
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1));
+  await expect.poll(() => framesWithout(page, 100)).toMatchObject({ label: 0, mark: 0 });
+
+  await page.getByRole("button", { name: "Play", exact: true }).first().click();
+  await expect.poll(() => backend.state.status).toBe("playing");
+  const watched = framesWithout(page, 3300);
+  for (let step = 0; step < 3; step += 1) {
+    backend.reveal(BATCH);
+    await page.waitForTimeout(1000);
+  }
+  const { frames, ...without } = await watched;
+  expect(frames).toBeGreaterThan(20);
+  expect(without).toEqual({ label: 0, mark: 0 });
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1 + 3 * BATCH));
 });

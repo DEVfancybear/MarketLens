@@ -9,7 +9,7 @@ import type {
 } from "lightweight-charts";
 import type { Candle } from "@/types/market";
 import type { IndicatorOverlayLabel } from "@/types/indicators";
-import { barPlace, type BarPlace } from "./barPlace";
+import { barPlace, drawnBars, type BarPlace } from "./barPlace";
 import { plainDataEqual } from "./plainDataEqual";
 import { pineProjection, repaintPane } from "./pineProjection";
 import { layoutPineLabel, paintPineLabel, pineLabelBounds, type LabelLayout } from "./pineLabelShapes";
@@ -27,14 +27,27 @@ export interface PlacedLabel extends BarPlace {
 /**
  * The labels on their bars, in the order of the script. A time between two bars
  * belongs to the bar before it, a label without a time to the last bar.
+ * `cutoff`: in Replay, the bar up to which the chart is drawn. The label of a later
+ * bar waits for it. One that its script put after its last bar stands as far after
+ * the last bar drawn, like the end of a line (`futureExtension`).
  */
-export function placeLabels(labels: readonly IndicatorOverlayLabel[], candles: readonly Candle[]): PlacedLabel[] {
-  if (candles.length === 0) return [];
-  const last = candles[candles.length - 1].time;
+export function placeLabels(
+  labels: readonly IndicatorOverlayLabel[],
+  candles: readonly Candle[],
+  cutoff?: number,
+): PlacedLabel[] {
+  const drawn = drawnBars(candles, cutoff);
+  if (drawn === 0) return [];
+  const last = candles[drawn - 1].time;
   const placed: PlacedLabel[] = [];
   for (const label of labels) {
-    const place = barPlace(candles, label.time ?? last);
-    if (place) placed.push({ label, ...place });
+    const place = barPlace(candles, label.time ?? last, drawn);
+    if (!place) continue;
+    if (drawn < candles.length && place.ahead > (label.ahead ?? 0)) {
+      if (!label.ahead) continue;
+      place.ahead = label.ahead;
+    }
+    placed.push({ label, ...place });
   }
   return placed;
 }

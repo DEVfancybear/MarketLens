@@ -13,7 +13,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Pine follow-ups (2026-12-23): labels keep their bar when new bars open; a script that fails says why behind its title, as on TradingView;
   the drawing layer cannot read a chart that was removed. On production since 2026-12-23 and checked there. Labels also keep their number
-  after a reload (the server reads enough history for that), on production too.
+  after a reload (the server reads enough history for that), on production too. Replay shows labels and marks after the last bar, like
+  the live chart: needs one more backend redeploy.
 - Pine marks, polylines and gaps (2026-12-23): `plotshape`, `plotchar` and `plotarrow` with TradingView's shapes, sizes and places;
   `polyline.new` with fill and curves; `fill(fillgaps = true)`. On production since 2026-12-23 and checked there.
 - Lines, Channels, Pitchforks and Fibonacci (2026-12-23): all 28 tools compared with TradingView, pictures by pixel, then every handle,

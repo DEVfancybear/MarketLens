@@ -2,6 +2,23 @@
 
 Last updated: 2026-12-23.
 
+## Labels and marks after the last bar in Replay (2026-12-23)
+
+Found while Replay was checked on the production page. **Needs a backend redeploy.** The page goes live with the push; it works with the older
+backend, which still sends no such labels and marks in Replay.
+
+- Replay left out every label and mark after the last bar (`label.new(bar_index + 3, …)`, `plotshape(offset = 3)`): `clampIndicatorResultToReplay` cut
+  the answer at the cutoff. The script runs on the bars up to the cutoff only, so nothing there tells of the future. They stay now, as the ends
+  of lines and boxes always did.
+- From 2x on a Replay step brings several bars, computed at once and drawn one by one. A label then stood up to a whole step too far to the
+  right, often out of view. The API sends `labels[].ahead` (bars after the script's last bar) and `mark.offset`; the page puts a label that far
+  after the last bar drawn (`placeLabels`), and shows a mark once its own bar is drawn (`pineMarkStyleFor`), at that bar's price.
+- Tests: `replay_cutoff_test.go` (`TestReplayAnswersLikeALiveChartOfTheSameBars`), `pine_marks_test.go`, `tests/chart/{pineLabels,pinePlotMarks}.test.ts`,
+  `tests/browser/replayPause.spec.ts` (looks at every frame of three steps of ten bars).
+- Measured on Binance's history with the new backend run locally (BTCUSDT, ETHUSDT): labels, marks, lines, boxes, polylines, fills, tables and plots
+  with an offset have the same answer live and in Replay. Production before the fix: labels and marks differ.
+- Next: after the redeploy, one Replay step on production with `plotshape(offset = 3)`: the mark is there at once.
+
 ## Pine labels: another number after a reload (2026-12-23)
 
 Found while the fix below was checked on production. On production since 2026-12-23 (backend redeployed by the user). The page did not change.
@@ -48,7 +65,8 @@ with an older backend (it keeps the 5000-bar limit and labels still move there),
 - Two tests of `dateRangeSymbol.spec.ts` (opt-in, needs a build) fail, on production without this change too: see NEXT_TASKS.
 - Checked on production after the redeploy: 50 new bars one at a time gave no bar another number (EURUSDm 5m, BTCUSDT 1m; before: 1770), nor did
   50 Replay steps over the API. On the page, signed out, 3.3 minutes live: 540 runs, no label moved, no page error; the sign and the card of a
-  broken script show. Not checked there: Replay on the page itself.
+  broken script show. Replay on the page, signed in (USDCADm 5m, five single steps and 30 s at 1x): 74 runs, no label got another number, and the numbers
+  are those of the live chart.
 
 ## Shapes of plotshape, plotchar and plotarrow, filled and curved polylines, fillgaps (2026-12-23)
 
@@ -73,8 +91,8 @@ The page still draws the text marks (`labels[].mark`), the polyline lines and th
 - Tests: `pine_marks_test.go`, `pine_drawing_test.go`, `fill_band_test.go`; `tests/chart/{pinePlotMarks,pineDrawing,pineBandFill,
   indicatorDrawingBatch}.test.ts`; `tests/browser/pinePlotShapes.spec.ts` (helpers of the Pine specs are in `pineFixture.ts`).
 - Checked on production after the redeploy, signed out, EURUSDm: a script with every kind of mark, one with a filled curve and an arrow line, one
-  with `fillgaps` and a gradient, on 15m dark and 5m light. The API answers with `marks`, `path` and `secondEdge`, no page error. Not checked
-  there: Replay with these scripts.
+  with `fillgaps` and a gradient, on 15m dark and 5m light. The API answers with `marks`, `path` and `secondEdge`, no page error. Replay there:
+  marks stand on their bars; those after the last bar were missing (section at the top).
 - Next: strategies.
 
 ## Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)

@@ -59,6 +59,16 @@ test("labels stand on the bar they belong to, in the order of the script", () =>
   assert.deepEqual(placeLabels([at("a", 100)], []), []);
 });
 
+test("in a Replay a label waits for its bar, one after the last bar does not", () => {
+  const labels = [at("first", 100), at("later", 700), at("none"), at("ahead", 1000, { ahead: 2 }), at("reached", 700, { ahead: 1 })];
+  const places = (cutoff: number) => placeLabels(labels, candles, cutoff).map(({ label: { key }, time, ahead }) => [key, time, ahead]);
+  // The bars 700 and 800 of a step are not drawn yet; 1000 is two bars after 800.
+  assert.deepEqual(places(350), [["first", 100, 0], ["none", 300, 0], ["ahead", 300, 2], ["reached", 300, 1]]);
+  assert.deepEqual(places(700), [["first", 100, 0], ["later", 700, 0], ["none", 700, 0], ["ahead", 700, 2], ["reached", 700, 0]]);
+  assert.deepEqual(places(800), placeLabels(labels, candles).map(({ label: { key }, time, ahead }) => [key, time, ahead]));
+  assert.deepEqual(places(50), []);
+});
+
 test("labels and tables are one more output, over the others", () => {
   const plot = { key: "plot", color: "#fff", data: [] };
   const labels = [at("ahead", 900), at("top", 200, { yloc: "top" }), at("a", 300, { price: 7 })];

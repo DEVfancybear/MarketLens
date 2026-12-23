@@ -212,7 +212,9 @@ export interface IndicatorPlotMark {
   /** Lengths in px of the arrows with the smallest and the largest value in view. */
   minHeight?: number;
   maxHeight?: number;
-  /** Marks that a positive offset moves to bars after the last one. */
+  /** A positive offset: how many bars a mark stands after its own bar. */
+  offset?: number;
+  /** Marks that the offset moves to bars after the last one. */
   ahead?: LinePoint[];
 }
 
@@ -270,8 +272,10 @@ export interface IndicatorOverlayLabel extends IndicatorTextLook {
   style?: string;
   /** Dynamic Pine tooltip text. Newlines are intentionally preserved. */
   tooltip?: string;
-  /** Absent: the last bar. Can lie after it (bars to come). */
+  /** Absent: the last bar. */
   time?: number;
+  /** How many bars `time` is after the last one that the script ran on. */
+  ahead?: number;
   /**
    * The label stands above or below its bar; `price` is the bar's high or low.
    * A mark can also stand at the top or the bottom of the pane.

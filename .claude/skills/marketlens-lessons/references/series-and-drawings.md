@@ -104,6 +104,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `backend/internal/pineruntime/replay_cutoff.go`,
   `replay_cutoff_test.go` (`TestReplayKeepsReferenceGuidesThroughChartBarsOnly`). Added: 2026-12-16.
 
+### The Replay clamp must not cut what a script puts after the last bar
+- Symptom: in Replay `plotshape(offset = 3)` and `label.new(bar_index + 3, …)` appeared three bars late. Kept by the server, they were
+  still out of view for most of each step at 10x.
+- Cause: the clamp took "time after the cutoff" for "from the future", but the script had run on the bars up to the cutoff only. And a fast Replay
+  computes a step of several bars at once and draws them one by one: `last bar + 3` of the step's end is up to 13 bars after the bar drawn.
+- Do: compare the live answer on N bars with the Replay answer cut at the same bar, they must be equal byte for byte. Send how far after the script's
+  last bar a thing stands (`labels[].ahead`, `mark.offset`, `futureExtension.bars`), not its time alone, and count from the last bar drawn.
+  In a browser test look at every frame of a batch: a check after it passes with the fault.
+- Where: `replay_cutoff.go` (`noteLabelsAhead`), `barPlace.ts` (`drawnBars`), `TestReplayAnswersLikeALiveChartOfTheSameBars`,
+  `tests/browser/replayPause.spec.ts`. Added: 2026-12-23.
+
 ### Read bars from the chart that owns the drawing
 - Symptom: the drawing coordinates editor was disabled / showed wrong times.
 - Cause: it read the global candle store, which can hold another symbol/interval.

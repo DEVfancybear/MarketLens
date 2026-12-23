@@ -20,7 +20,8 @@ Last updated: 2026-12-23.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Replay with marks (2026-12-23): on production, signed in, step through a script with `plotshape(offset = n)` once. - Low
+- Redeploy the backend (2026-12-23) for labels and marks after the last bar in Replay, then step once through a script with
+  `plotshape(offset = 3)` on production. - High
 - Marks in the status line and the Style tab (2026-12-23): `plotshape`, `plotchar` and `plotarrow` have neither. - Low
 - `plot(offset = n)` with a positive `n` (2026-12-23): draw the points after the last bar, as `mark.ahead` does for marks. - Low
 - `dateRangeSymbol.spec.ts` (2026-12-23): two of its tests expect the chart to open on another symbol than EURUSDm, the default one.

@@ -195,8 +195,10 @@ type PlotMark struct {
 	// MinHeight and MaxHeight are the limits of an arrow in pixels.
 	MinHeight float64 `json:"minHeight,omitempty"`
 	MaxHeight float64 `json:"maxHeight,omitempty"`
-	// Ahead are the marks that a positive offset puts on bars after the last one.
-	Ahead []LinePoint `json:"ahead,omitempty"`
+	// Offset is a positive offset: how many bars a mark stands after its own bar.
+	// Ahead are the marks that it puts on bars after the last one.
+	Offset int         `json:"offset,omitempty"`
+	Ahead  []LinePoint `json:"ahead,omitempty"`
 }
 
 // DrawingPath is a polyline.new: its points in the order of the script. Bars
@@ -229,6 +231,8 @@ type IndicatorOverlayLabel struct {
 	Style   string `json:"style,omitempty"`
 	Tooltip string `json:"tooltip,omitempty"`
 	Time    *int64 `json:"time,omitempty"`
+	// Ahead is how many bars Time is after the last bar the script ran on.
+	Ahead int `json:"ahead,omitempty"`
 	TextLook
 	// Yloc is "abovebar" or "belowbar" for a label that stands on its bar.
 	// Price is then the bar's high or low.
