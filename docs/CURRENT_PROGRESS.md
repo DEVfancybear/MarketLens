@@ -23,6 +23,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   `polyline.new` with fill and curves; `fill(fillgaps = true)`. On production since 2026-12-23 and checked there.
 - Shapes and Brushes (2026-12-23): all 12 tools compared with TradingView, 133 pictures by pixel, then handles, Shift, click areas, icons and
   settings. Curve and Double curve take two clicks, Arc is TradingView's, Brush and Highlighter stay in hand and are smoothed alike.
+  On production since 2026-12-23 and checked there.
 - Lines, Channels, Pitchforks and Fibonacci (2026-12-23): all 28 tools compared with TradingView, pictures by pixel, then every handle,
   click area, Shift, menu, icon and settings tab. Fibonacci levels carry their own text.
 - Browser tests (2026-12-23): twelve that failed on the user's PC pass there, with production's API, a local one or none. They bring their

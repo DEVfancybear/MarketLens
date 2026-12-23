@@ -18,6 +18,9 @@ User: do these two tool groups with the same steps as the earlier ones. All 12 t
 - 12 icons drawn again; the group's button starts with Brush.
 - Tests: `tests/drawing/{openCurves,axisShapes,pressureStroke,boxSelectionHandles,clickZones}.test.ts`,
   `tests/browser/{drawingInteractions,tradeHotkey}.spec.ts`. Measured numbers: lessons, `tradingview-parity.md`, "Measured Shapes and Brushes".
+- Double curve looks very large away from the pane's upper left corner. TradingView's does too: checked with real clicks in two places.
+- Checked on production after the deploy (`3dd6f384`): all 12 tools and the arrows of the same menu (draw, hover, select, move, settings, delete),
+  Brush staying in hand, dot, Delete, Escape twice, curves with two clicks, a reload. No frame above 19 ms while drawing, dragging or hovering.
 - Left as it is: see KNOWN_ISSUES, "Shapes and Brushes".
 - Next: Annotations and Icons are the groups not compared yet.
 
