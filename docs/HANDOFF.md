@@ -38,7 +38,8 @@ User: "fix hết bugs", what the production check of the section below brought u
 - CI of `ca47888e` was red: `TestKlinesReturnsTheNewestBarsWhateverThePairMissed` built its bars from the clock, a new 5m bar opened before the
   client read the clock too, and the client rightly asked for one page more. `restClient` now has a clock (`now`), the tests give both the same.
 - 404 for `/api/v1/oanda/symbols` on each page load: a feed that is off had no routes. Now every feed has them and one that is off answers with an
-  empty catalog and `disabled: true`, which the page takes like the 404 before. **Gone only after a backend redeploy**, which is not urgent.
+  empty catalog and `disabled: true`, which the page takes like the 404 before. Checked on production after the redeploy (2026-12-23): none of
+  the 97 requests of a page load fails, OANDA answers 200 with `disabled`, the other four feeds are connected.
 - 409 on quick clicks on Previous bar: the command after two steps back went out with the version in the store, which waits for the bars of the
   step before. `sendVersionedReplayCommand` now goes on from the version of the last reply. It was sent again before, so nothing was lost.
   Checked on production (`9a5d1df4`): 4 and 8 quick clicks go back 4 and 8 bars, every command answers 200.

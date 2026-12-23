@@ -13,7 +13,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Annotations and Icons (2026-12-23): Text, Image, Emoji, Sticker and Icon compared with TradingView: pictures by pixel, typing, handles, turning,
   pointer shapes, picker, toolbar and dialogs. With them every drawing group of the rail is compared.
-- CI and console (2026-12-23): the Binance history tests no longer depend on the clock, no 404 for a feed that is off (after a backend redeploy),
+- CI and console (2026-12-23): the Binance history tests no longer depend on the clock, no 404 for a feed that is off (backend redeployed),
   no refused command on quick steps back in Replay.
 - Replay without gaps (2026-12-23): what a script draws for its last bar alone stays while a fast step is drawn; a step back and the start of a
   Replay change bars and indicators in one frame. Page only.
