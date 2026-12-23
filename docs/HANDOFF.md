@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-23.
 
+## Polylines in a fast Replay, bars flattened by labels in a low pane (2026-12-23)
+
+Found while Replay was tried signed in on production with one script that has all marks, polylines and `fillgaps` (BTCUSDT.P 5m). Page only,
+no backend redeploy.
+
+- From 2x on a `polyline.new` that reaches the last bar was gone while the bars of a step were drawn: at 10x in 89 of 219 frames and 105 of
+  343. The server computes the step at once and the page hid the polyline until its last bar was there. `drawingsThroughCutoff`
+  (`indicatorDrawingBatch.ts`) now places it from the last bar drawn, as lines and labels are: a point of a later bar waits there.
+- In a low pane (188 px, the bottom panel open) labels and marks with text took nearly the whole height as room over and under the prices: the
+  scale ran from about 10,000 to 70,000 and the candles were a flat line. TradingView's price scale gives such room at most 70% of the pane between
+  its margins (read in its public bundle). The chart library has no limit, so `tools/chart-time-scale-loader.cjs` adds the same rule to
+  both builds (`pixelMarginShare`). Nothing changes while the room asked for is smaller.
+- Tests: `tests/browser/replayPause.spec.ts` looks at every frame of three steps of ten bars (174 frames without the polyline before the fix),
+  `chartTimeScaleLoader.spec.ts` compares both builds with the stock library, `tests/chart/indicatorDrawingBatch.test.ts`.
+- Replay itself on production, signed in: three single steps, 10 bars forward, back, 10 back, two runs at 10x. All shapes, texts, the filled curve,
+  the arrow line and the `fillgaps` area are drawn; marks with an offset stand 5 and 8 bars after the bar drawn. Over the API the answer at 13
+  cutoffs in a row equals the answer for only those bars, for three scripts. After Exit Replay the live chart is back.
+- Left (KNOWN_ISSUES): labels and marks **on** the script's last bar still wait for that bar at 2x and more; indicators are gone for about 0.4 s after
+  a step back.
+
 ## A Binance symbol had no price until its next trade (2026-12-23)
 
 Found on production while the fix below was checked. On production since 2026-12-23 (backend redeployed by the user). The page did not change.
@@ -57,7 +77,7 @@ Found while Replay was checked on the production page. On production since 2026-
 - Checked after the redeploy: production's API gives the same answer live and in Replay for all eleven kinds of output (EURUSDm, XAUUSDm, BTCUSDT 5m);
   50 Replay steps and charts of 300 to 950 bars change no label's number. The live chart on the page, signed out, has the label and the marks after
   the last bar. Replay on the page was tried with this commit's page and backend run locally on real EURUSDm bars, the Replay session mocked: three
-  single steps and six steps of ten bars, 372 frames, none without the label or the marks. Not repeated signed in on production.
+  single steps and six steps of ten bars, 372 frames, none without the label or the marks. Repeated signed in on production: section at the top.
 
 ## Pine labels: another number after a reload (2026-12-23)
 

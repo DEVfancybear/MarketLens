@@ -3,7 +3,7 @@ import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import { indicatorSeriesDataForCandles } from "../../services/indicatorSeriesProjection";
 import type { RenderedIndicatorSeries } from "./indicatorOutputMerge";
 import type { IndicatorTextLayer } from "./indicatorTextLayer";
-import { barIndexAt } from "./barPlace";
+import { barIndexAt, drawnBars } from "./barPlace";
 import { pineDrawingShapeFor, type PineDrawingShape } from "./pineDrawingPrimitive";
 
 export interface ChartOutput extends RenderedIndicatorSeries {
@@ -92,4 +92,31 @@ export function batchPriceDrawings(
   }
   cache.set(series, { candles, outputs });
   return outputs;
+}
+
+/**
+ * A polyline while a Replay step of several bars, computed at once, is drawn bar by
+ * bar. Like the end of a line, a point of a later bar waits at the last bar drawn,
+ * and one after the script's last bar stands as far after that.
+ */
+function polylineWhileDrawn(series: RenderedIndicatorSeries, candles: readonly Candle[], drawn: number): RenderedIndicatorSeries {
+  const { path, data: [place] } = series;
+  if (!path || !place) return series;
+  const last = candles.length - 1;
+  const shown = drawn - 1;
+  // The place is the bar furthest to the right that the polyline reaches.
+  const anchor = barIndexAt(candles, place.time);
+  const waits = (bar: number) => anchor + bar > shown && anchor + bar <= last;
+  if (anchor <= shown || path.bars.every(waits)) return series;
+  const bars = path.bars.map((bar) => Math.min(anchor + bar, shown) + Math.max(0, anchor + bar - last) - shown);
+  return { ...series, data: [{ ...place, time: candles[shown].time }], path: { ...path, bars } };
+}
+
+/** `series` while a Replay is drawn up to `cutoff`. */
+export function drawingsThroughCutoff(
+  series: readonly RenderedIndicatorSeries[], candles: readonly Candle[], cutoff: number,
+): readonly RenderedIndicatorSeries[] {
+  const drawn = drawnBars(candles, cutoff);
+  if (drawn === 0 || drawn === candles.length || !series.some(isPolyline)) return series;
+  return series.map((item) => (isPolyline(item) ? polylineWhileDrawn(item, candles, drawn) : item));
 }

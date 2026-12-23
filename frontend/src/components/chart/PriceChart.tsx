@@ -53,7 +53,7 @@ import {
 } from "./barColors";
 import { renderedIndicatorSeries, type RenderedIndicatorSeries } from "./indicatorOutputMerge";
 import { PineBackgroundPrimitive } from "./pineBackgroundPrimitive";
-import { batchPriceDrawings, type ChartOutput } from "./indicatorDrawingBatch";
+import { batchPriceDrawings, drawingsThroughCutoff, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
 import { createChartValueStore, createPreviousValueCell } from "./chartValueStore";
 import {
@@ -2153,7 +2153,9 @@ export const PriceChart = memo(function PriceChart({
     const writePart = ({ key: partKey, pane, scaleId, cfg, result }: IndicatorPart) => {
       const rendered = renderedIndicatorSeries(result.series);
       const outputs = withTextLayer(
-        cutoff == null && pane === PRICE_PANE_ID ? batchPriceDrawings(rendered, timeWindow) : rendered,
+        cutoff != null
+          ? drawingsThroughCutoff(rendered, timeWindow, cutoff)
+          : pane === PRICE_PANE_ID ? batchPriceDrawings(rendered, timeWindow) : rendered,
         result,
         timeWindow,
         cutoff,

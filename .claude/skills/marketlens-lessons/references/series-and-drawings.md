@@ -111,9 +111,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   computes a step of several bars at once and draws them one by one: `last bar + 3` of the step's end is up to 13 bars after the bar drawn.
 - Do: compare the live answer on N bars with the Replay answer cut at the same bar, they must be equal byte for byte. Send how far after the script's
   last bar a thing stands (`labels[].ahead`, `mark.offset`, `futureExtension.bars`), not its time alone, and count from the last bar drawn.
+  Check every new kind of drawing for it: `polyline.new` came later, hung on one point at its last bar and blinked at 10x (`drawingsThroughCutoff`).
   In a browser test look at every frame of a batch: a check after it passes with the fault.
 - Where: `replay_cutoff.go` (`noteLabelsAhead`), `barPlace.ts` (`drawnBars`), `TestReplayAnswersLikeALiveChartOfTheSameBars`,
   `tests/browser/replayPause.spec.ts`. Added: 2026-12-23.
+
+### Room in px for labels needs a limit: `autoscaleInfo().margins` can eat a low pane
+- Symptom: with the bottom panel open the price scale of BTCUSDT ran from 10,000 to 70,000 and the candles were a flat line, as soon as a script
+  had labels or marks with text. At the usual height nothing was wrong.
+- Cause: lightweight-charts takes the largest `margins` of all primitives from the pane's height without a limit; next to nothing was left for prices.
+- Do: the limit belongs to the price scale, not to a label or a mark: `above` and `below` come from different series. Ours has TradingView's rule
+  since 2026-12-23: both together at most 0.7 × the height between the scale's margins, else each its share. Try new things over the chart in a
+  pane of 200 px too.
+- Where: `pixelMarginShare` in `chart-time-scale-loader.cjs` (both builds), `chartTimeScaleLoader.spec.ts`. Added: 2026-12-23.
 
 ### Read bars from the chart that owns the drawing
 - Symptom: the drawing coordinates editor was disabled / showed wrong times.

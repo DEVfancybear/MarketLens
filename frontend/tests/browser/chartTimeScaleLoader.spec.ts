@@ -554,3 +554,60 @@ for (const mode of ["development", "production"]) {
     });
   });
 }
+
+// Labels and marks ask for px over and under the prices. TradingView's price scale gives them at most
+// 70% of the pane between its margins; the stock library leaves nothing for the bars of a low pane.
+for (const mode of ["development", "production"]) {
+  test(`room for labels leaves room for the bars (${mode})`, async ({ page }) => {
+    const file = path.join(path.dirname(require.resolve("lightweight-charts/package.json")),
+      "dist", `lightweight-charts.${mode}.mjs`);
+    const stock = readFileSync(file, "utf8");
+    const canvasDir = path.dirname(require.resolve("fancy-canvas"));
+    await page.route("http://chart.test/**", async route => {
+      const name = path.basename(new URL(route.request().url()).pathname);
+      if (!name) return route.fulfill({ contentType: "text/html", body:
+        '<script type="importmap">{"imports":{"fancy-canvas":"/index.mjs"}}</script><div id="chart"></div>' });
+      const body = name === "stock" ? stock : name === "optimized" ? transform(stock) :
+        readFileSync(path.join(canvasDir, name), "utf8");
+      await route.fulfill({ contentType: "text/javascript", body });
+    });
+    await page.goto("http://chart.test/");
+    const run = (name: string) => page.evaluate(async name => {
+      const lib: typeof import("lightweight-charts") = await import("/" + name);
+      const chart = lib.createChart("chart", { width: 720, height: 428, timeScale: { minimumHeight: 28 } });
+      const series = chart.addSeries(lib.LineSeries);
+      series.setData([{ time: "2026-01-01", value: 10 }, { time: "2026-01-02", value: 20 }]);
+      series.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.2 } });
+      let margins = { above: 0, below: 0 };
+      series.attachPrimitive({ autoscaleInfo: () => ({ priceRange: { minValue: 10, maxValue: 20 }, margins }) });
+      const places = [];
+      for (const [above, below, height, invertScale] of [
+        [20, 30, 400, false], [90, 60, 400, false], [90, 60, 200, false], [90, 60, 200, true], [90, 60, 400, false], [0, 0, 200, false],
+      ] as const) {
+        margins = { above, below };
+        chart.resize(720, height + 28);
+        series.priceScale().applyOptions({ invertScale });
+        series.applyOptions({ title: `${places.length}` });
+        chart.takeScreenshot();
+        places.push([chart.panes()[0].getHeight(), series.priceToCoordinate(20)!, series.priceToCoordinate(10)!]);
+      }
+      chart.remove();
+      return places;
+    }, name);
+    const expected = (limited: boolean) => [
+      [400, 20, 30], [400, 90, 60], [200, 90, 60], [200, 90, 60], [400, 90, 60], [200, 0, 0],
+    ].map(([height, above, below], index) => {
+      const room = 0.7 * 0.7 * height;
+      const share = limited ? Math.min(1, room / (above + below)) : 1;
+      const high = 0.1 * height + above * share;
+      const low = height - 1 - 0.2 * height - below * share;
+      // An inverted scale keeps the room at the same side of the pane.
+      return index === 3 ? [height, low, high] : [height, high, low];
+    });
+    for (const [name, limited] of [["stock", false], ["optimized", true]] as const) {
+      const places = await run(name);
+      expected(limited).forEach((place, index) =>
+        place.forEach((value, part) => expect(places[index][part], `${name} ${index}:${part}`).toBeCloseTo(value, 6)));
+    }
+  });
+}

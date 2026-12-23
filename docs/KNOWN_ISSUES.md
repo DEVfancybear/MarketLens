@@ -146,8 +146,11 @@ Last updated: 2026-12-22.
   together, the chart run after run. `plot(offset = n)` with a positive `n` loses its points after the last bar. The settings
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - Replay from 2x on computes a step of several bars at once and draws them one by one (2026-12-23): until the last of them is drawn, the ends
-  of lines and the labels after the last bar already have the price of the step's end, and a mark of the last bar alone
-  (`plotshape(barstate.islast, offset = n)`) is not shown.
+  of lines and polylines and the labels after the last bar already have the price of the step's end, and a label or mark that a script puts on its
+  last bar alone (`if barstate.islast` with `label.new(bar_index, …)`, `plotshape(barstate.islast, offset = n)`, `show_last = 1`) is not
+  shown: at 10x for 30 to 40% of the time, so it blinks once a step. TradingView computes every bar by itself.
+- A step back in Replay (Previous bar, Rewind) leaves the chart without indicators until the new answer is there, about 0.4 s on production
+  (2026-12-23). The answer at hand knows later bars, so it is not shown (`canUseLatestIndicatorRuntimeResult`). A cutoff already seen has no gap.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
   timeframe for a script with drawings, ends with an error (shown behind the indicator's title since 2026-12-23).

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Candle, IndicatorSeries } from "../../src/types";
-import { batchPriceDrawings } from "../../src/components/chart/indicatorDrawingBatch";
+import { batchPriceDrawings, drawingsThroughCutoff } from "../../src/components/chart/indicatorDrawingBatch";
 import { PineDrawingPrimitive } from "../../src/components/chart/pineDrawingPrimitive";
 
 const candles: Candle[] = [1, 2, 3, 4].map(time =>
@@ -99,4 +99,30 @@ test("a polyline is batched even alone, and its place does not move the price sc
   const plot: IndicatorSeries = { key: "plot", color: "#0000ff", plot: true, data: [{ time: 1, value: 3 }] };
   assert.deepEqual(batchPriceDrawings([plot, polyline], candles).map(({ key }) => key), ["plot", "drawing-batch-1-low", "drawing-batch-1-high"]);
   assert.equal(batchPriceDrawings([plot, { ...polyline, autoscale: false }], candles).length, 2);
+});
+
+test("a polyline follows the last bar drawn while a Replay step is drawn bar by bar", () => {
+  const bars: Candle[] = [10, 20, 30, 40, 50, 60].map(time => ({ ...candles[0], time }));
+  const polyline = (anchor: number, path: number[]): IndicatorSeries => ({
+    key: "p", type: "line", drawing: "polyline", color: "#ff0000", data: [{ time: anchor, value: 1 }],
+    path: { bars: path, prices: path.map((_, index) => index), curved: true },
+  });
+  const shown = (series: IndicatorSeries, cutoff: number) => {
+    const [{ data, path }] = drawingsThroughCutoff([series], bars, cutoff);
+    return [data[0].time, path!.bars];
+  };
+  // It runs from the first bar over the fourth and the last one to three bars after that.
+  const live = polyline(60, [-5, -2, 0, 3]);
+  assert.deepEqual(shown(live, 30), [30, [-2, 0, 0, 3]]);
+  assert.deepEqual(shown(live, 50), [50, [-4, -1, 0, 3]]);
+  assert.deepEqual(shown(live, 60), [60, [-5, -2, 0, 3]]);
+  // One that ends on a bar drawn stays, one of later bars only waits for the first of them.
+  const [past, later] = [polyline(30, [-2, 0]), polyline(60, [-1, 0])];
+  assert.equal(drawingsThroughCutoff([past, later], bars, 40)[0], past);
+  assert.equal(drawingsThroughCutoff([past, later], bars, 40)[1], later);
+  assert.deepEqual(shown(later, 50), [50, [0, 0]]);
+  // Nothing to place: the same outputs again.
+  for (const [series, cutoff] of [[[live], 60], [[live], 5], [[box(3)], 30]] as const) {
+    assert.equal(drawingsThroughCutoff(series, bars, cutoff), series);
+  }
 });

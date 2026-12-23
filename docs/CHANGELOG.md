@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Polylines in a fast Replay, candles of a low pane (2026-12-23)
+
+- A polyline that reaches the last bar stays while the bars of a Replay step are drawn; at 2x and more it vanished during every step.
+- Labels and marks take at most 70% of a pane between its margins, like on TradingView; in a low pane they left nothing for the candles.
+- Files Modified: `frontend/src/components/chart/{indicatorDrawingBatch.ts,PriceChart.tsx}`, `frontend/tools/chart-time-scale-loader.cjs`,
+  `tests/browser/{chartTimeScaleLoader,replayPause}.spec.ts`, `tests/chart/indicatorDrawingBatch.test.ts`. No backend redeploy.
+
 ### Fix - Binance symbols show their price at once (2026-12-23)
 
 - The last trade of a symbol is read when its stream opens; the details panel and the watchlist showed a dash until the next trade.

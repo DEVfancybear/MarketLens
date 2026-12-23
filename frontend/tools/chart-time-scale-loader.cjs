@@ -461,6 +461,15 @@ function batchMethod(model, recalculate) {
   }`;
 }
 
+// Labels and marks ask for room in px over and under the prices. Upstream gives them
+// all of it: in a low pane nothing is left for the bars, which become a flat line. The
+// rule of TradingView's price scale (read 2026-12-23): together they get no more than
+// 70% of what the scale's own margins leave, each its share.
+function pixelMarginShare(height, { top, bottom }, above, below) {
+  const room = 0.7 * Math.max(0, height * (1 - top - bottom));
+  return above + below > room ? room / (above + below) : 1;
+}
+
 module.exports = function chartTimeScaleLoader(source) {
   const hash = createHash("sha256").update(source).digest("hex");
   // fancy-canvas 2.1.0. A pane resize writes CSS dimensions then immediately
@@ -485,7 +494,7 @@ module.exports = function chartTimeScaleLoader(source) {
   const helpers = [
     "\nlet marketIndexVersion = 0;", panePaintRows, outsidePaintWindow, MarketPoint,
     alignedRows, sparseMarketRows, candleOwner, replaceAlignedPlot, shiftMarketColumns,
-    insertMarketPoint, retireAxis, marketTimeline, plotTimeProjector,
+    insertMarketPoint, retireAxis, marketTimeline, plotTimeProjector, pixelMarginShare,
   ].join("\n") + "\n";
   // In DataLayer.setSeriesData, deleting a series from a shared point marks
   // the time scale dirty even when another series still owns every bar.
@@ -569,6 +578,14 @@ module.exports = function chartTimeScaleLoader(source) {
         return plotTimeProjector(this, i => scale._internal_indexToTimeScalePoint(i), i => scale._internal_indexToCoordinate(i));
     }
     timeToCoordinate(time) {`)
+      .replaceAll(/this\._internal_height\(\) \+ this\._private__margin(Above|Below)/g, "$& * this._private__marginShare()")
+      .replace("    _private__topMarginPx() {", `
+    _private__marginShare() {
+        return this.marginShare ??= pixelMarginShare(this._internal_height(), this._private__options.scaleMargins,
+            this._private__marginAbove, this._private__marginBelow);
+    }
+$&`)
+      .replace("this._private__internalHeightCache = null;\n    }", "this._private__internalHeightCache = this.marginShare = null;\n    }")
       // Primitive-only plots use a hidden LineSeries for scale/legend data.
       // Its hit test still builds the native coordinates on demand.
       .replace("class SeriesLinePaneView extends LineHitTestPaneViewBase {", `$&
@@ -691,6 +708,9 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("priceToCoordinate(t){const i=this.le.Lt();",
         "plotPriceProjector(){const i=this.le.Lt(),s=this.le.Ft();return i===null?()=>null:t=>s.Nt(t,i.Wt)}priceToCoordinate(t){const i=this.le.Lt();")
       .replace("bg(t,i){const orphans=[];", marketResetMethod("bg", "wg", "Mg", "Z_", "ce") + "(t,i){const orphans=[];")
+      .replaceAll(/this\.\$t\(\)\+this\.[mw]o\b/g, "$&*this.heightShare()")
+      .replace("Yo(){return this.Wo()", "heightShare(){return this.marginShare??=pixelMarginShare(this.$t(),this.yn.scaleMargins,this.mo,this.wo)}$&")
+      .replace("Oo(){this.uo=null}", "Oo(){this.uo=this.marginShare=null}")
       .replace("class Re extends Te{", "$&Tt(){const o=this.le.N();return o.lineVisible||o.pointMarkersVisible?super.Tt():null}")
       .replace("const e=this.wg.get(t);if(void 0!==e)",
         "const e=this.wg.get(t),prepended=i.length>this.gg.length&&marketTimeline(this.gg,this.mg,i,t,this.Tu,vs(t.Sh()),ms,bs),aligned=prepended?.rows||replaceAlignedPlot(this.gg,this.mg,i,t,this.Tu,vs(t.Sh()),e);if(!aligned&&void 0!==e)")

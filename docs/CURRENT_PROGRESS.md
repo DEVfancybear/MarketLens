@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Replay with Pine drawings (2026-12-23): tried signed in on production. A polyline at the last bar no longer vanishes while a fast step is drawn,
+  and labels or marks no longer flatten the candles of a low pane (TradingView's limit). Page only.
 - Slow loads (2026-12-23): long Binance history is read in one go and a silent request is asked again; the page is made in Hong Kong and
   connects to the API early; Binance symbols show their last trade's price at once. All on production and checked there.
 - Pine follow-ups (2026-12-23): labels keep their bar when new bars open; a script that fails says why behind its title, as on TradingView;
