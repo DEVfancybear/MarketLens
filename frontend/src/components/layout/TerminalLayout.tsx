@@ -3,10 +3,11 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   panelsAtom,
   rightOpenAtom,
-  bottomOpenAtom,
   setPanelAtom,
 } from "@/store/uiStore";
 import { Resizer } from "@/components/ui/Resizer";
+import { useBottomPanelHeight } from "@/hooks/useBottomPanelHeight";
+import { MIN_BOTTOM_PANEL_HEIGHT } from "./bottomPanelSize";
 
 /** TradingView Supercharts frame metrics (measured at 1600×900). */
 const HEADER_HEIGHT = 38;
@@ -43,7 +44,7 @@ export function TerminalLayout({
 }) {
   const panels = useAtomValue(panelsAtom);
   const rightOpen = useAtomValue(rightOpenAtom);
-  const bottomOpen = useAtomValue(bottomOpenAtom);
+  const bottomPanel = useBottomPanelHeight();
   const setPanel = useSetAtom(setPanelAtom);
 
   return (
@@ -69,19 +70,19 @@ export function TerminalLayout({
           </div>
           {/* TradingView shows nothing below the chart until a panel is opened
               from the widget bar. */}
-          {bottomOpen && (
+          {bottomPanel.open && (
             <>
               <Resizer
                 axis="row"
                 edge="bottom"
-                min={140}
-                max={560}
-                value={panels.bottom}
+                min={MIN_BOTTOM_PANEL_HEIGHT}
+                max={bottomPanel.max}
+                value={bottomPanel.height}
                 onChange={(v) => setPanel("bottom", v)}
               />
               <div
                 className="shrink-0 overflow-hidden rounded-t-[4px] bg-terminal-panel"
-                style={{ height: panels.bottom }}
+                style={{ height: bottomPanel.height }}
               >
                 {bottom}
               </div>

@@ -11,7 +11,9 @@ import { HideIcon, KeepDrawingIcon, LockIcon, MagnetIcon, RemoveIcon } from "@/c
 const TOOL_BUTTON_CLASS = "tv-inset-tool h-[38px] w-[52px] rounded-none";
 /** A mode button: while on it stands on the inverted plate (TradingView). */
 const TOGGLE_BUTTON_CLASS = `${TOOL_BUTTON_CLASS} tv-inset-toggle`;
-import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { keepAbove, useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useBottomPanelHeight } from "@/hooks/useBottomPanelHeight";
+import { lowestToolbarTop } from "@/components/layout/bottomPanelSize";
 import { useFloatingSurface } from "@/hooks/useFloatingSurface";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -36,6 +38,8 @@ import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
 import {
   DEFAULT_FAVORITES_TOOLBAR_POSITION,
   FAVORITE_REORDER_THRESHOLD,
+  FAVORITES_TOOLBAR_HEIGHT,
+  FAVORITES_TOOLBAR_MARGIN,
   favoriteDropIndex,
   favoriteItemOffset,
   moveItem,
@@ -52,7 +56,7 @@ import {
 } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
 import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
-import { warmEmojiPictures } from "@/services/emojiWarmup";
+import { prepareEmojiSheets } from "@/services/emojiSheets";
 
 // ---- Tool groups (TradingView pattern) ----
 
@@ -365,7 +369,7 @@ export function DrawingToolbar() {
     <div
       data-drawing-toolbar
       className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel pt-1.5 pb-1"
-      onPointerEnter={warmEmojiPictures}
+      onPointerEnter={prepareEmojiSheets}
     >
       {/* Mounted only with tools, so the drag hook measures the real toolbar and
           restores the saved position (it measures once, on mount). */}
@@ -707,10 +711,17 @@ function FavoriteToolsPopup({
     () => readFavoritesToolbarPosition() ?? DEFAULT_FAVORITES_TOOLBAR_POSITION,
     [],
   );
+  // It stands on the chart: an open bottom panel (Replay, Pine Editor…) moves it
+  // up as far as needed, and closing the panel brings it back.
+  const bottomPanel = useBottomPanelHeight();
+  const maxTop = bottomPanel.open
+    ? lowestToolbarTop(bottomPanel.height, bottomPanel.windowHeight, FAVORITES_TOOLBAR_HEIGHT, FAVORITES_TOOLBAR_MARGIN)
+    : Infinity;
   const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog({
       initialPosition,
-      boundsMargin: 8,
+      boundsMargin: FAVORITES_TOOLBAR_MARGIN,
+      maxTop,
       onDragEnd: writeFavoritesToolbarPosition,
     });
 
@@ -758,7 +769,7 @@ function FavoriteToolsPopup({
       data-chart-ui
       data-drawing-toolbar
       data-favorites-toolbar
-      style={{ ...fallbackStyle, ...dialogStyle }}
+      style={{ ...keepAbove(fallbackStyle, maxTop), ...dialogStyle }}
       className="tv-floating-toolbar favorites-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-stretch"
       onContextMenu={(event) => {
         event.preventDefault();

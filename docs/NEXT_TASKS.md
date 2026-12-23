@@ -4,6 +4,7 @@ Last updated: 2026-12-23.
 
 ## Immediate (P0)
 
+- Floating favourites over an open bottom panel (2026-12-23): ours moves up; look once what TradingView does. - Low
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
 - `historyFeed.ts` could read `1D` for US stocks instead of pages of 30m (2026-12-22). Measured 2026-12-23 on 5 stocks: the same days, a fifth

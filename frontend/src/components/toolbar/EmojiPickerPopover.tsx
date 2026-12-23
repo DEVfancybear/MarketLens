@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   EMOJI_KINDS,
@@ -18,6 +18,15 @@ import {
   selectEmojiPickerItemAtom,
   setActiveToolAtom,
 } from "@/store/chartStore";
+import {
+  EMOJI_SHEET_COLUMNS,
+  emojiSheet,
+  emojiSheetId,
+  emojiSheetParts,
+  prepareEmojiSheets,
+  subscribeEmojiSheets,
+  type EmojiSheetState,
+} from "@/services/emojiSheets";
 import { PickerIcon } from "./PickerIcons";
 
 type CategoryId = EmojiSectionId | "recent";
@@ -45,17 +54,52 @@ const VIETNAMESE_SECTIONS: Record<EmojiSectionId, string> = {
   arrows: "Mũi tên",
 };
 
+const noSheet = (): EmojiSheetState => null;
+
+/** A place in the drawn picture of its part of the list. */
+const placeStyle = (index: number) =>
+  ({ "--picture-column": index % EMOJI_SHEET_COLUMNS, "--picture-row": Math.floor(index / EMOJI_SHEET_COLUMNS) }) as CSSProperties;
+
+/** Buttons of one part of a group. With a sheet they show their place in its picture, else the character. */
+function PickerButtons({ items, sheetId }: { items: readonly EmojiCatalogItem[]; sheetId?: string }) {
+  const sheet = useSyncExternalStore(
+    subscribeEmojiSheets,
+    sheetId === undefined ? noSheet : () => emojiSheet(sheetId),
+    noSheet,
+  );
+  return (
+    <div
+      data-picker-sheet={sheet === null ? undefined : sheet ? "drawn" : "waiting"}
+      className="contents"
+      style={sheet ? ({ "--picture": `url(${sheet.url})`, "--picture-cell": `${sheet.cell}px` } as CSSProperties) : undefined}
+    >
+      {items.map(({ value, label: name }, index) => (
+        <button
+          key={value}
+          type="button"
+          data-emoji-item={value}
+          title={name === value ? undefined : name}
+          aria-label={name}
+          style={sheetId === undefined ? undefined : placeStyle(index)}
+        >
+          {sheet === null ? value : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** One of up to 1,700 pictures: the clicks are taken by the list around them. */
-function PickerSection({ id, label, items }: PickerSectionContent) {
+function PickerSection({ id, label, items, drawn }: PickerSectionContent) {
   return (
     <section data-picker-section={id} style={{ "--picker-items": items.length } as CSSProperties}>
       <h3>{label}</h3>
       <div>
-        {items.map(({ value, label: name }) => (
-          <button key={value} type="button" data-emoji-item={value} title={name === value ? undefined : name} aria-label={name}>
-            {value}
-          </button>
-        ))}
+        {drawn
+          ? emojiSheetParts(items).map((part, index) => (
+              <PickerButtons key={part[0].value} items={part} sheetId={emojiSheetId(id, index)} />
+            ))
+          : <PickerButtons items={items} />}
       </div>
     </section>
   );
@@ -65,6 +109,8 @@ interface PickerSectionContent {
   readonly id: CategoryId;
   readonly label: string;
   readonly items: readonly EmojiCatalogItem[];
+  /** Its pictures are drawn ahead (`emojiSheets.ts`). */
+  readonly drawn?: boolean;
 }
 
 /**
@@ -83,6 +129,7 @@ function usePickerSections(tab: EmojiPickerKind): readonly PickerSectionContent[
     ...EMOJI_SECTIONS[tab].map((section: EmojiCatalogSection & { id: EmojiSectionId }) => ({
       ...section,
       label: language === "vi" ? VIETNAMESE_SECTIONS[section.id] : section.label,
+      drawn: tab === "emoji",
     })),
   ];
 }
@@ -101,6 +148,8 @@ export function EmojiPickerPopover({ initialTab, onPicked }: { initialTab?: Emoj
   const [tab, setTab] = useState(initialTab ?? emojiSelection.kind);
   const [scrolledTo, setScrolledTo] = useState<CategoryId | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // Again for a page zoom or theme changed since the pointer entered the rail.
+  useEffect(prepareEmojiSheets, []);
 
   const sections = usePickerSections(tab);
   const current = sections.find(({ id }) => id === scrolledTo)?.id ?? sections[0].id;

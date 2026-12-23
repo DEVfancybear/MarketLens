@@ -414,10 +414,17 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Cause: an inline-flex child sits on the text baseline of its block; the line box adds what the font needs below it.
 - Do: make the wrapper `flex`. Where: `toolbar/DrawingToolbar.tsx`. Added: 2026-12-23.
 
-### Many colour emoji freeze their first layout: measure them on a canvas in idle time
-- Symptom: the first opening of the emoji picker took one frame of 287 ms, later ones 10 ms; scrolling to a new group 60-120 ms.
-- Cause: not React (10 ms for 1,720 buttons). The browser shapes each emoji once per font and size, 0.4 ms each, and lays out a whole group at once.
-  `content-visibility` on every button saved a third only, font settings nothing.
-- Do: `measureText` with the same font and size fills the same cache (`services/emojiWarmup.ts`). Trace with `devtools.timeline` and look at Layout before
-  changing the component.
-- Where: `services/emojiWarmup.ts`, `toolbar/DrawingToolbar.tsx`. Added: 2026-12-23.
+### Draw many colour emoji ahead in a worker; as characters they cost layout and every scroll
+- Symptom: the first opening of the emoji picker took one frame of 287 ms; later the list stuck while scrolling although `requestAnimationFrame` showed 60 a second.
+- Cause: not React and not the glass blur. The browser shapes each emoji once (0.4 ms) and draws its vector layers again for every tile that scrolls in:
+  `RasterTask` 1.4 s for two passes, up to 59 ms each. That runs off the main thread, so frame gaps of the page do not show it.
+- Do: trace with `devtools.timeline` and add up `RasterTask` before changing anything; try the page without the suspect (`font-size: 0`: 12 ms). A worker draws the
+  emoji into sheets (`services/emojiSheets.ts`), the buttons show cells of them: 31 ms, 1 ms at most. Handle one message after the other in the worker, or
+  every `convertToBlob` waits for the last drawing. `measureText` alone only saves the first layout.
+- Where: `public/emoji-sheets-v1.js`, `toolbar/EmojiPickerPopover.tsx`, `annotationTools.spec.ts`. Added: 2026-12-23.
+
+### Limit a resizable panel by the window, not by a constant
+- Symptom: with Replay open in a 756 px high window the chart had 150 px left, and the favourites toolbar covered the panel.
+- Cause: the stored height (at most 560) was used as it was; the toolbar is fixed to the window and knew nothing of the panel.
+- Do: `useBottomPanelHeight` for the height shown and the divider's limit; `maxTop` of `useDraggableDialog` for what floats above. Clamp what is shown, never what is stored.
+- Where: `layout/bottomPanelSize.ts`, `bottomPanel.spec.ts`. Added: 2026-12-23.

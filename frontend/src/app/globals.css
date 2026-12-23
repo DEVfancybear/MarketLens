@@ -645,7 +645,9 @@
 /* Groups out of sight are not laid out: the list has 1,700 pictures. */
 .tv-picker-list section { --picker-cell: 38px; --picker-columns: 9; content-visibility: auto; contain-intrinsic-height: calc(30px + var(--picker-cell) * round(up, var(--picker-items) / var(--picker-columns), 1)); }
 .tv-picker-list button { width: var(--picker-cell); height: var(--picker-cell); font: 21px/1 var(--font-emoji); }
-.tv-picker-list button:hover { background: var(--picker-hover); }
+/* Drawn ahead by a worker (emojiSheets.ts): a button shows its cell of the picture. */
+.tv-picker-list [data-picker-sheet="drawn"] button { background-image: var(--picture); background-position: calc(var(--picture-column) * var(--picture-cell) * -1) calc(var(--picture-row) * var(--picture-cell) * -1); background-size: calc(var(--picture-cell) * 9) auto; background-repeat: no-repeat; }
+.tv-picker-list button:hover { background-color: var(--picker-hover); }
 .tv-picker-list[data-picker-tab="sticker"] section { --picker-cell: 112px; --picker-columns: 3; }
 .tv-picker-list[data-picker-tab="sticker"] button { font-size: 40px; }
 .tv-picker-list[data-picker-tab="icon"] button { font: 22px/1 var(--font-sans); }

@@ -76,6 +76,22 @@ test("the picker jumps to a group, follows the scroll and starts with what was u
   await expect(picker.locator("section").first().getByRole("button")).toHaveCount(1);
 });
 
+test("emoji are drawn ahead, so that a scroll only moves pictures", async ({ page }) => {
+  const picker = await openPicker(page);
+  await expect(picker.locator("[data-picker-sheet=waiting]")).toHaveCount(0);
+  const buttons = picker.locator("[data-picker-sheet=drawn] > button");
+  await expect(buttons).toHaveCount(1720);
+  // No character is left for the browser to draw, the name is.
+  expect(await buttons.evaluateAll((all) => all.filter((button) => button.textContent !== "" || !button.getAttribute("aria-label")).length)).toBe(0);
+  expect(await buttons.last().evaluate((button) => getComputedStyle(button).backgroundImage)).toContain("blob:");
+});
+
+test("without a worker the picker shows the characters", async ({ page }) => {
+  await page.route("**/emoji-sheets-v1.js", (route) => route.fulfill({ status: 404, body: "" }));
+  const picker = await openPicker(page);
+  await expect(picker.locator("[data-emoji-item]").first()).toHaveText("😀");
+});
+
 test("Emoji, Sticker and Icon are placed with one click, scaled, turned and undone", async ({ page }) => {
   for (const [index, [tab, tool]] of ([["Emojis", "emoji"], ["Stickers", "sticker"], ["Icons", "icon"]] as const).entries()) {
     const picker = await openPicker(page);

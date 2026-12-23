@@ -44,7 +44,7 @@ import {
 import type { DrawingTool } from "@/types";
 import { isEmojiKind, type EmojiPickerKind } from "@/types/emojiCatalog";
 import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
-import { warmEmojiPictures } from "@/services/emojiWarmup";
+import { prepareEmojiSheets } from "@/services/emojiSheets";
 import { cn } from "@/utils/cn";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
@@ -85,7 +85,7 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [pickerTab, setPickerTab] = useState<EmojiPickerKind | null>(null);
   const { requestConfirm, dialog } = usePlatformDialog();
-  useEffect(warmEmojiPictures, []);
+  useEffect(prepareEmojiSheets, []);
 
   const normalizedQuery = query.trim().toLowerCase();
   const localizedTools = useMemo(

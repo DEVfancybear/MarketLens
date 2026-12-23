@@ -2,6 +2,9 @@ import type { DialogPosition } from "@/hooks/useDraggableDialog";
 
 /** Width of one tool button in the floating favorites toolbar (px). */
 export const FAVORITE_TOOL_WIDTH = 38;
+/** Height of the toolbar, and its distance to the edge of the window or of an open bottom panel (px). */
+export const FAVORITES_TOOLBAR_HEIGHT = 38;
+export const FAVORITES_TOOLBAR_MARGIN = 8;
 /** Pointer travel before a press on a tool becomes a reorder drag (px). */
 export const FAVORITE_REORDER_THRESHOLD = 4;
 

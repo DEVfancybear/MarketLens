@@ -20,6 +20,8 @@ export type DialogPosition = { left: number; top: number };
 export type DraggableDialogOptions = {
   boundsMargin?: number;
   initialPosition?: () => DialogPosition | null;
+  /** Lowest top edge shown for now. The chosen position is kept and comes back with the room. */
+  maxTop?: number;
   /** Called once when the user releases a drag that moved, with the final position. */
   onDragEnd?: (position: DialogPosition) => void;
 };
@@ -71,6 +73,11 @@ export function fitDialogPosition(
   return next.left === position.left && next.top === position.top ? position : next;
 }
 
+/** `position`, moved up to `maxTop` where it is lower; never above the window's margin. */
+export function keepAbove(position: DialogPosition, maxTop: number, margin = DEFAULT_BOUNDS_MARGIN): DialogPosition {
+  return position.top <= maxTop ? position : { ...position, top: Math.max(margin, maxTop) };
+}
+
 function elementSize(element: HTMLElement): Size {
   const rect = element.getBoundingClientRect();
   return { width: rect.width, height: rect.height };
@@ -85,7 +92,7 @@ export function isDialogInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 export function useDraggableDialog(options: DraggableDialogOptions = {}) {
-  const { boundsMargin = DEFAULT_BOUNDS_MARGIN, initialPosition, onDragEnd } = options;
+  const { boundsMargin = DEFAULT_BOUNDS_MARGIN, initialPosition, maxTop = Infinity, onDragEnd } = options;
   const onDragEndRef = useRef(onDragEnd);
   useLayoutEffect(() => {
     onDragEndRef.current = onDragEnd;
@@ -98,7 +105,8 @@ export function useDraggableDialog(options: DraggableDialogOptions = {}) {
     dialogSize: Size;
     last: DialogPosition;
   } | null>(null);
-  const [position, setPosition] = useState<DialogPosition | null>(null);
+  const [chosen, setPosition] = useState<DialogPosition | null>(null);
+  const position = useMemo(() => chosen && keepAbove(chosen, maxTop, boundsMargin), [chosen, maxTop, boundsMargin]);
   const [dragging, setDragging] = useState(false);
 
   // Runs when the dialog appears and, through its cleanup, when it goes: a component that stays
@@ -167,15 +175,14 @@ export function useDraggableDialog(options: DraggableDialogOptions = {}) {
         left: drag.dialogStart.left + event.clientX - drag.pointerStart.x,
         top: drag.dialogStart.top + event.clientY - drag.pointerStart.y,
       };
-      drag.last = clampDialogPosition(
-        next,
-        drag.dialogSize,
-        viewportBounds(),
+      drag.last = keepAbove(
+        clampDialogPosition(next, drag.dialogSize, viewportBounds(), boundsMargin),
+        maxTop,
         boundsMargin,
       );
       setPosition(drag.last);
     },
-    [boundsMargin],
+    [boundsMargin, maxTop],
   );
 
   const finishDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {

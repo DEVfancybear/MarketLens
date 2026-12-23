@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-23.
 
+## Replay panel in a low window, the emoji list scrolls smoothly (2026-12-23)
+
+User: UI fault when Replay is opened, the icon list sticks while scrolling ("test on live").
+
+- The bottom panel had a fixed limit of 560 px whatever the window: at 756 px the chart was left with 150. It now leaves 320 px to the chart
+  (`layout/bottomPanelSize.ts`, `useBottomPanelHeight`). The chosen height stays stored and comes back in a taller window.
+- The favourites toolbar is fixed to the window and stood on the open panel. It moves up as far as needed while a panel is open (`maxTop` of
+  `useDraggableDialog`), its chosen place stays stored. This is our choice, not measured on TradingView.
+- Emoji list: the page's own frames were fine, the browser's drawing was not. It drew each colour emoji again for every stretch that scrolled in: 1.4 s of
+  raster work for two passes, tasks up to 59 ms (measured on production). A worker (`public/emoji-sheets-v1.js`, `services/emojiSheets.ts`) now draws them
+  into 30 pictures, once per screen scale and theme; the buttons show cells of those. 31 ms, longest task 1 ms (dev server, same script). First
+  pictures ~0.1 s after the pointer enters the rail, all after ~1 s. Without a worker the picker shows the characters as before.
+- "Recently used", Stickers and Icons still are characters: few of them.
+- Tests: `tests/browser/{bottomPanel,annotationTools}.spec.ts`, `tests/ui/bottomPanelSize.test.ts`. 1,636 unit tests, build and the browser specs of dialogs,
+  toolbars and phones pass; the whole browser suite was not run.
+
 ## Annotations and Icons like TradingView, the last differences of Shapes and Brushes (2026-12-23)
 
 User: do the last two tool groups with the same steps, and fix what the Shapes and Brushes report still listed. Of Annotations only Text and
@@ -22,8 +38,8 @@ Image are offered (user decision of 2026-12-04), so those two were compared; the
 - For every drawing dialog: a click on the words of a checkbox row switches it. The rail's buttons stand 38 px apart (they were 38.5).
   Icons of Text, Image and Icons drawn again.
 - Measured on the dev server: a move, scale or turn paints one frame per pointer move in 0.2-0.4 ms and renders no drawing component again.
-- The first opening of the picker stopped the page for 0.3 s: the browser lays out an emoji in 0.4 ms the first time. `services/emojiWarmup.ts` lets
-  it do that in idle time from the moment the pointer enters the rail; now 7 ms at the opening, 4 ms while scrolling.
+- The first opening of the picker stopped the page for 0.3 s: the browser lays out an emoji in 0.4 ms the first time. Replaced the same day by pictures
+  drawn in a worker, see the section above.
 - Checked on production (`1b28d2e5`, picker and phone again on `73a5fd16`): Text, Image, Emoji, Sticker, Icon (place, scale, turn, undo, move, dialog, remove, a
   reload), toolbar menus, Shift on a Rectangle, Rotated rectangle, Highlighter. 60 frames a second in every drag, no drawing component rendered.
 - Tests: `tests/drawing/{iconTools,textImageTools,emojiCatalog,boxSelectionHandles}.test.ts`, `tests/browser/{annotationTools,mobileDrawing}.spec.ts`. The
