@@ -12,7 +12,7 @@ Found on production while the fix below was checked. **Needs a backend redeploy.
 - Now `syncOnce` reads the newest trade of every symbol whose trade stream just opened (`showLastTrades`, `Market.lastTrade`): spot `aggTrades`
   with one row, futures `/fapi/v2/ticker/price`. It is a real trade with its own time. It goes out as a `snapshot`: no live tick, no volume,
   not in the alert history. A newer live trade is never replaced. Four reads at once, so chart history keeps half of the REST calls.
-- Measured on real Binance from the user's PC: a price after 0.3-0.4 s on nine quiet and busy pairs, 60 new pairs together within 2 s.
+- Measured on real Binance from the user's PC: a price after 0.3-0.4 s on five pairs of spot and futures each, 60 new pairs together within 2 s.
 - Tests: `service_test.go` (`TestAQuietPairShowsItsLastTradeAtOnce`, `TestALiveTradeIsNotReplacedByAnOlderOne`, `TestAPairPickedAgainShowsTheTradesItMissed`).
 
 ## Slow loads: Binance history, page open (2026-12-23)
