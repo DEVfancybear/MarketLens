@@ -4,7 +4,7 @@ Last updated: 2026-12-23.
 
 ## A Binance symbol had no price until its next trade (2026-12-23)
 
-Found on production while the fix below was checked. **Needs a backend redeploy.** The page did not change.
+Found on production while the fix below was checked. On production since 2026-12-23 (backend redeployed by the user). The page did not change.
 
 - The details panel and the watchlist showed a dash for a Binance symbol until somebody traded it: BTCUSDT 1.1-2 s, ONTUSDT, KAVAUSDT and
   RUNEUSDT longer than 14 s. The chart had its candles all the time. MT5 symbols have a price at once (the sidecar keeps the last tick).
@@ -13,6 +13,8 @@ Found on production while the fix below was checked. **Needs a backend redeploy.
   with one row, futures `/fapi/v2/ticker/price`. It is a real trade with its own time. It goes out as a `snapshot`: no live tick, no volume,
   not in the alert history. A newer live trade is never replaced. Four reads at once, so chart history keeps half of the REST calls.
 - Measured on real Binance from the user's PC: a price after 0.3-0.4 s on five pairs of spot and futures each, 60 new pairs together within 2 s.
+- Checked after the redeploy on the live page: eight pairs of spot and futures have a price 0.71-1.17 s after the pick, also KAVAUSDT, last traded
+  264 s before. History, first indicators, Pine numbers and Replay answers were checked again and are as before.
 - Tests: `service_test.go` (`TestAQuietPairShowsItsLastTradeAtOnce`, `TestALiveTradeIsNotReplacedByAnOlderOne`, `TestAPairPickedAgainShowsTheTradesItMissed`).
 
 ## Slow loads: Binance history, page open (2026-12-23)
