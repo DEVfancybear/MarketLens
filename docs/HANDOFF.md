@@ -27,8 +27,10 @@ Three faults of the layout were left and are fixed:
   the panel). With the panel closed or on another tab it stands 8 px above the time axis and the navigation buttons move above it.
 - The lowest price label of the RSI pane was cut: the pane was 71 px high and three labels under its middle need 86. The chart's share went from 320 to 380 px.
 - The words of "Click a bar on the chart…" and "Cancel (Esc)" ran over their boxes in a narrow panel.
-- The grip of the floating Replay toolbar does nothing (NEXT_TASKS).
-- Test: `replayPause.spec.ts`, "leaves the time axis free".
+- The grip of the floating Replay toolbar did nothing. It is dragged inside its chart now (`ChartPopupSurface`; arrow keys too, double click or Home puts it back).
+  The toolbar goes each time the Replay panel opens, so its place is stored (`replayToolbarPosition.ts`, `tv:replayToolbarOffset`, per browser) with the new
+  options `initialOffset` and `onPlaced` of `useDraggableSurface`.
+- Tests: `replayPause.spec.ts`, the two with "Replay toolbar" in the name.
 
 ## Annotations and Icons like TradingView, the last differences of Shapes and Brushes (2026-12-23)
 

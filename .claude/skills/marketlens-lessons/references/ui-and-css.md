@@ -353,6 +353,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Where: `frontend/src/hooks/useDraggableSurface.ts`, `tests/browser/chartPopupClamp.spec.ts`
   (fails on the old hook: offset stuck at -142). Added: 2026-12-18.
 
+### Store the place of a draggable chart surface that is unmounted
+- Symptom: a dragged Replay toolbar would stand in its first place again after each opening of the Replay panel, which takes it away.
+- Do: `initialOffset` and `onPlaced` of `ChartPopupSurface` / `useDraggableSurface`; store the offset the user chose, not the clamped one shown.
+- Where: `replay/replayToolbarPosition.ts`, `replayPause.spec.ts`. Added: 2026-12-23.
+
 ### Pine Editor highlighting: textarea and highlight layer must share every metric
 - Do: the editor is a transparent `<textarea>` (`-webkit-text-fill-color: transparent`,
   `caret-color`) over a `<pre>` of `pine-tok-*` spans. Both use `.pine-editor-code` (same font,

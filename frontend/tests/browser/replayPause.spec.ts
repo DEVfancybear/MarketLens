@@ -213,6 +213,59 @@ test("the Replay toolbar leaves the time axis free and goes while the panel has 
   await expect(toolbar).toHaveCount(0);
 });
 
+test("the Replay toolbar is dragged by its grip, stays in the chart and keeps its place", async ({ page }) => {
+  await installBackend(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => chartPrice(page), { timeout: 45_000 }).not.toBeNull();
+  await page.waitForFunction(() => Boolean(window.__replaySelectionTest));
+  await page.evaluate(() => window.__replaySelectionTest!.begin());
+  await page.getByRole("slider", { name: "Replay start bar" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Exit Replay", exact: true })).toBeVisible();
+  const replay = page.getByRole("navigation", { name: "Widget bar" }).getByRole("button", { name: "Replay" });
+  await replay.click();
+
+  const toolbar = page.locator("[data-replay-toolbar] > [data-chart-popup]");
+  const grip = toolbar.locator("[data-chart-popup-drag-handle]");
+  const box = async () => { const { x, y } = (await toolbar.boundingBox())!; return { x: Math.round(x), y: Math.round(y) }; };
+  const dragBy = async (dx: number, dy: number) => {
+    const { x, y, width, height } = (await grip.boundingBox())!;
+    const from = { x: x + width / 2, y: y + height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await expect(toolbar.getByRole("button", { name: "Play / pause" })).toBeVisible();
+  // The chart has its new height once the panel is gone.
+  let first = await box();
+  await expect.poll(async () => { const before = first; first = await box(); return before.y === first.y; }, { intervals: [300] }).toBe(true);
+  const range = () => page.evaluate(() => window.__chartInteractionTest!.snapshot().actualLogicalRange);
+  const shown = await range();
+  expect(shown).toBeTruthy();
+
+  await dragBy(-120, -200);
+  const placed = { x: first.x - 120, y: first.y - 200 };
+  expect(await box()).toEqual(placed);
+  expect(await range(), "the chart does not pan with it").toEqual(shown);
+  // Its buttons still work there.
+  await toolbar.getByRole("button", { name: "Forward one bar" }).click();
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS));
+
+  // The panel takes the toolbar away; it comes back where it was put.
+  await replay.click();
+  await expect(toolbar).toHaveCount(0);
+  await replay.click();
+  await expect.poll(box).toEqual(placed);
+
+  await dragBy(-3000, -3000);
+  const chart = (await page.locator("[data-chart-popup-bounds]").first().boundingBox())!;
+  expect(await box()).toEqual({ x: Math.round(chart.x + 6), y: Math.round(chart.y + 6) });
+
+  await grip.dblclick();
+  await expect.poll(box).toEqual(first);
+  expect(await page.evaluate(() => localStorage.getItem("tv:replayToolbarOffset"))).toBeNull();
+});
+
 test("a random bar or a typed date ends the bar picker", async ({ page }) => {
   await installBackend(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });

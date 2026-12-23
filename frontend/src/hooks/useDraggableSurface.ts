@@ -25,6 +25,10 @@ export type DraggableSurfaceOptions = {
   boundsMargin?: number;
   keyboardStep?: number;
   resetKey?: unknown;
+  /** Where the user left the surface before; read once, when it appears. */
+  initialOffset?: () => DragOffset | undefined;
+  /** The user has put the surface somewhere: end of a drag, arrow key or reset. */
+  onPlaced?: (offset: DragOffset) => void;
 };
 
 const DEFAULT_BOUNDS_MARGIN = 6;
@@ -94,6 +98,8 @@ export function useDraggableSurface(
     boundsMargin = DEFAULT_BOUNDS_MARGIN,
     keyboardStep = DEFAULT_KEYBOARD_STEP,
     resetKey,
+    initialOffset,
+    onPlaced,
   } = options;
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Shown offset (clamped to the current bounds) and the offset the user chose.
@@ -102,7 +108,8 @@ export function useDraggableSurface(
   // moves, the surface returns to where the user put it instead of keeping the
   // squeezed offset forever.
   const offsetRef = useRef<DragOffset>({ x: 0, y: 0 });
-  const requestedRef = useRef<DragOffset>({ x: 0, y: 0 });
+  const [savedOffset] = useState(() => initialOffset?.() ?? { x: 0, y: 0 });
+  const requestedRef = useRef<DragOffset>(savedOffset);
   const dragRef = useRef<{
     pointerId: number;
     pointerStart: DragOffset;
@@ -241,11 +248,12 @@ export function useDraggableSurface(
     if (!drag || event.pointerId !== drag.pointerId) return;
     dragRef.current = null;
     setDragging(false);
+    onPlaced?.(requestedRef.current);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     event.stopPropagation();
-  }, []);
+  }, [onPlaced]);
 
   const cancel = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
@@ -270,6 +278,7 @@ export function useDraggableSurface(
       event.preventDefault();
       event.stopPropagation();
       moveTo({ x: 0, y: 0 });
+      onPlaced?.(requestedRef.current);
       return;
     }
     const step = delta[event.key];
@@ -278,9 +287,13 @@ export function useDraggableSurface(
     event.stopPropagation();
     const current = offsetRef.current;
     moveTo({ x: current.x + step.x, y: current.y + step.y });
-  }, [keyboardStep, moveTo]);
+    onPlaced?.(requestedRef.current);
+  }, [keyboardStep, moveTo, onPlaced]);
 
-  const resetPosition = useCallback(() => moveTo({ x: 0, y: 0 }), [moveTo]);
+  const resetPosition = useCallback(() => {
+    moveTo({ x: 0, y: 0 });
+    onPlaced?.(requestedRef.current);
+  }, [moveTo, onPlaced]);
   const surfaceStyle = useMemo<CSSProperties>(() => ({
     "--chart-popup-drag-x": `${offset.x}px`,
     "--chart-popup-drag-y": `${offset.y}px`,

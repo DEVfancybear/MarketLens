@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useDraggableSurface } from "@/hooks/useDraggableSurface";
+import { useDraggableSurface, type DraggableSurfaceOptions } from "@/hooks/useDraggableSurface";
 import { cn } from "@/utils/cn";
 
 type ChartPopupSurfaceProps = {
@@ -26,7 +26,7 @@ type ChartPopupSurfaceProps = {
   consumeOutsidePointerDown?: boolean;
   /** The button that opened the surface: a press on it does not dismiss, its own click closes. */
   triggerRef?: RefObject<HTMLElement | null>;
-} & Omit<HTMLAttributes<HTMLDivElement>, "children">;
+} & Pick<DraggableSurfaceOptions, "initialOffset" | "onPlaced"> & Omit<HTMLAttributes<HTMLDivElement>, "children">;
 
 function setForwardedRef<T>(ref: ForwardedRef<T>, value: T | null) {
   if (typeof ref === "function") ref(value);
@@ -46,6 +46,8 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
     onDismiss,
     consumeOutsidePointerDown = false,
     triggerRef,
+    initialOffset,
+    onPlaced,
     ...props
   }, forwardedRef) {
     const {
@@ -55,7 +57,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
       dragHandleClassName,
       dragging,
       resetPosition,
-    } = useDraggableSurface({ resetKey });
+    } = useDraggableSurface({ resetKey, initialOffset, onPlaced });
     const mergeSurfaceRef = useCallback((element: HTMLDivElement | null) => {
       surfaceRef.current = element;
       setForwardedRef(forwardedRef, element);

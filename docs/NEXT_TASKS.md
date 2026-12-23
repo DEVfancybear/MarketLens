@@ -4,7 +4,6 @@ Last updated: 2026-12-23.
 
 ## Immediate (P0)
 
-- Grip of the floating Replay toolbar (2026-12-23): it is drawn but cannot be dragged. Wire it (`ChartPopupSurface`) or remove it. - Low
 - Floating favourites over an open bottom panel (2026-12-23): ours moves up; look once what TradingView does. - Low
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low

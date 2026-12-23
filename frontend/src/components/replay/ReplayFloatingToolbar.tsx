@@ -3,7 +3,6 @@
 import {
   ChevronsRight,
   Gauge,
-  GripVertical,
   LoaderCircle,
   Pause,
   Play,
@@ -14,6 +13,7 @@ import {
 import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
+import { DragDots } from "@/components/toolbar/FloatingToolbarIcons";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { replaySessionOwnsSlot } from "@/store/replayLayoutStore";
@@ -27,6 +27,7 @@ import {
 } from "@/services/replay/replaySocket";
 import { cn } from "@/utils/cn";
 import { ReplayTimingMenu } from "./ReplayTimingMenu";
+import { readReplayToolbarOffset, writeReplayToolbarOffset } from "./replayToolbarPosition";
 import { useReplayAtEnd } from "./useReplayAtEnd";
 import {
   cancelReplaySelectionAtom,
@@ -89,10 +90,14 @@ export function ReplayFloatingToolbar({
   return (
     // 8px above the 28px time axis; the navigation buttons move up (globals.css).
     <div data-chart-ui data-replay-toolbar className="pointer-events-none absolute bottom-9 left-1/2 z-50 -translate-x-1/2">
-      <div data-chart-ui className="tv-floating-toolbar pointer-events-auto flex h-[38px] items-center">
-        <div className="flex h-full w-7 items-center justify-center border-r border-(--menu-separator) text-ink-faint">
-          <GripVertical size={18} />
-        </div>
+      <ChartPopupSurface
+        dragLabel="Move Replay toolbar"
+        initialOffset={readReplayToolbarOffset}
+        onPlaced={writeReplayToolbarOffset}
+        handleClassName="drawing-toolbar-drag-handle"
+        handleIcon={<DragDots />}
+        className="tv-floating-toolbar pointer-events-auto flex h-[38px] items-center"
+      >
         <ReplayTimingMenu compact />
 
         {selection !== "idle" ? (
@@ -157,7 +162,7 @@ export function ReplayFloatingToolbar({
         ) : (
           <span className="px-3 text-[11px] text-ink-muted">Preparing backend Replay...</span>
         )}
-      </div>
+      </ChartPopupSurface>
     </div>
   );
 }

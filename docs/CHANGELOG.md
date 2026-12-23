@@ -8,6 +8,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 - The bottom panel always leaves 380 px to the chart; the favourites toolbar stands above an open panel. Both chosen sizes are kept.
 - The floating Replay toolbar no longer covers the indicator pane and the time axis; it goes while the Replay panel is open.
+- The floating Replay toolbar can be dragged by its grip and keeps its place (`useDraggableSurface.ts`, `ChartPopupSurface.tsx`, `replayToolbarPosition.ts`).
 - The picker's emoji are drawn ahead by a worker: a scroll moves pictures instead of drawing characters.
 - Files Modified: `layout/{bottomPanelSize.ts,TerminalLayout.tsx}`, `hooks/{useBottomPanelHeight,useDraggableDialog}.ts`, `toolbar/{DrawingToolbar,EmojiPickerPopover}.tsx`,
   `favoriteToolsToolbarModel.ts`, `MobileDrawingPalette.tsx`, `services/emojiSheets.ts` (was `emojiWarmup.ts`), `public/emoji-sheets-v1.js`, `globals.css`,
