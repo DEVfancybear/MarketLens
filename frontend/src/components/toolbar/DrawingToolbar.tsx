@@ -52,6 +52,7 @@ import {
 } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
 import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
+import { warmEmojiPictures } from "@/services/emojiWarmup";
 
 // ---- Tool groups (TradingView pattern) ----
 
@@ -361,7 +362,11 @@ export function DrawingToolbar() {
   };
 
   return (
-    <div data-drawing-toolbar className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel pt-1.5 pb-1">
+    <div
+      data-drawing-toolbar
+      className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel pt-1.5 pb-1"
+      onPointerEnter={warmEmojiPictures}
+    >
       {/* Mounted only with tools, so the drag hook measures the real toolbar and
           restores the saved position (it measures once, on mount). */}
       {favList.length > 0 && favoritesVisible && (

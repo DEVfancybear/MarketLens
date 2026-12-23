@@ -22,6 +22,10 @@ Image are offered (user decision of 2026-12-04), so those two were compared; the
 - For every drawing dialog: a click on the words of a checkbox row switches it. The rail's buttons stand 38 px apart (they were 38.5).
   Icons of Text, Image and Icons drawn again.
 - Measured on the dev server: a move, scale or turn paints one frame per pointer move in 0.2-0.4 ms and renders no drawing component again.
+- The first opening of the picker stopped the page for 0.3 s: the browser lays out an emoji in 0.4 ms the first time. `services/emojiWarmup.ts` lets
+  it do that in idle time from the moment the pointer enters the rail; now 7 ms at the opening, 4 ms while scrolling.
+- Checked on production after the first deploy (`1b28d2e5`): Text, Image, Emoji, Sticker, Icon (place, scale, turn, undo, move, dialog, remove, a
+  reload), toolbar menus, Shift on a Rectangle, Rotated rectangle, Highlighter. 60 frames a second in every drag, no drawing component rendered.
 - Tests: `tests/drawing/{iconTools,textImageTools,emojiCatalog,boxSelectionHandles}.test.ts`, `tests/browser/{annotationTools,mobileDrawing}.spec.ts`. The
   sample pictures of all 75 tools were taken again: the old ones were older than the work on Lines, Fibonacci and Shapes.
 - Left as it is: KNOWN_ISSUES, "Icons". The artwork needs font files that the user has to agree to.

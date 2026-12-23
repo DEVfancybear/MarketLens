@@ -413,3 +413,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Symptom: rail buttons stood 38.5 px apart instead of 38, which showed only when all of them were compared with TradingView.
 - Cause: an inline-flex child sits on the text baseline of its block; the line box adds what the font needs below it.
 - Do: make the wrapper `flex`. Where: `toolbar/DrawingToolbar.tsx`. Added: 2026-12-23.
+
+### Many colour emoji freeze their first layout: measure them on a canvas in idle time
+- Symptom: the first opening of the emoji picker took one frame of 287 ms, later ones 10 ms; scrolling to a new group 60-120 ms.
+- Cause: not React (10 ms for 1,720 buttons). The browser shapes each emoji once per font and size, 0.4 ms each, and lays out a whole group at once.
+  `content-visibility` on every button saved a third only, font settings nothing.
+- Do: `measureText` with the same font and size fills the same cache (`services/emojiWarmup.ts`). Trace with `devtools.timeline` and look at Layout before
+  changing the component.
+- Where: `services/emojiWarmup.ts`, `toolbar/DrawingToolbar.tsx`. Added: 2026-12-23.

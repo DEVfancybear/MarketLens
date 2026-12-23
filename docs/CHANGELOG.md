@@ -15,7 +15,7 @@ All notable changes to the MarketLens. Dates are UTC.
   TransformSession,drawingCursor,pointerProjection}.ts`, `HitTestEngine.ts`, `CanvasRenderer.ts`, `TextBoxEditor.tsx`, `DrawingLayer.tsx`,
   `drawingCodec.ts`, `drawingToolPreferences.ts`, `{DrawingSettingsFields,StudyFields,DrawingActionList}.tsx`, `DrawingSettingsToolbar.tsx`, `useFloatingSurface.ts`,
   `toolbar/{EmojiPickerPopover,PickerIcons,FloatingToolbarIcons,DrawingToolbar,RailIcons}.tsx`, `MobileDrawingPalette.tsx`,
-  `types/{emojiCatalog,emojiList,drawingToolManifest,drawing}.ts`, tests.
+  `types/{emojiCatalog,emojiList,drawingToolManifest,drawing}.ts`, `services/emojiWarmup.ts`, tests.
 
 ### Fix - Red CI at a bar boundary, two failed requests in the console (2026-12-23)
 
