@@ -8,6 +8,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 - Labels, marks, lines and boxes that a script puts on its last bar alone stay while the bars of a fast step are drawn.
 - A step back and the start of a Replay change bars and indicators in one frame; the indicators were gone for about 0.4 s.
+- Quick clicks on Previous bar no longer lose steps; a step forward asks for indicators once, not twice.
 - Files Modified: `frontend/src/services/{lastBarDrawings,barTimes}.ts` (new), `indicatorRuntimeCache.ts`, `indicatorRuntimePolicy.ts`,
   `replay/replaySocket.ts`, `store/replayClientStore.ts`, `hooks/useChartSeries.ts`, `types/indicators.ts`,
   `components/chart/{PriceChart,ChartArea,ChartLayoutWorkspace}.tsx`, `barPlace.ts`, `indicatorDrawingBatch.ts`, `pineLabelPrimitive.ts`,

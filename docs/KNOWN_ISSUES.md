@@ -148,7 +148,7 @@ Last updated: 2026-12-22.
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - Replay from 2x on computes a step of several bars at once and draws them one by one (2026-12-23): until the last of them is drawn, the ends
   of lines and polylines and the labels at or after the last bar already have the price and text of the step's end. TradingView computes every bar
-  by itself. Drawings for the last bar alone are recognised from two answers in a row, so in the first step after the start they stay at the
+  by itself. Drawings for the last bar alone are recognised from two answers, so in the first step after the start they stay at the
   start bar until its answer is there. `barcolor(barstate.islast ? … : na)` and `show_last = n` with more bars than a step are not moved.
 - A step back in Replay, and its start, keep the old picture until the indicators of the earlier bar are there (2026-12-23), about 0.3 s on
   production and 0.7 s at most; after that the chart goes back without those that are late.

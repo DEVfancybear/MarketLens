@@ -66,8 +66,12 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
   });
 }
 
-/** `sourceSeconds`: interval of the bars that the server steps through. `seekDelay`: ms until it answers a step back. */
-async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0 } = {}) {
+/**
+ * Like the server on production: the bars of a step and its cursor are two messages that do not arrive together, and a
+ * command is answered after its messages. `sourceSeconds`: interval of the bars that the server steps through.
+ * `seekDelay`: ms until it answers a step back. `barsDelay`: ms for all bars of a track.
+ */
+async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0, barsDelay = 0 } = {}) {
   const symbols = ["EURUSD", "EURCZK"];
   const state: BackendState = { symbol: symbols[0], status: "paused", cursor: INITIAL_BARS - 1, seq: 0, version: 1, sourceSeconds };
   let stream: WebSocketRoute | null = null;
@@ -78,10 +82,11 @@ async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0 }
       simulatedTime: openTime(state.cursor), type, payload,
     }));
   };
-  const reveal = (count: number) => {
+  const reveal = async (count: number) => {
     const bars = Array.from({ length: count }, (_, offset) => bar(state.cursor + 1 + offset));
     state.cursor += count;
     send("track.bars.batch", { trackId: "track-0", bars });
+    await new Promise((done) => setTimeout(done, 40));
     send("cursor.advanced", {
       trackId: "track-0", cursorSeq: state.cursor, visibleThrough: openTime(state.cursor),
       rowCount: 500, lastAvailableTime: openTime(499),
@@ -111,8 +116,7 @@ async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0 }
       if (command.type === "play") state.status = "playing";
       if (command.type === "pause") state.status = "paused";
       if (command.type === "seek") await new Promise((done) => setTimeout(done, seekDelay));
-      await fulfillJson(route, { commandId: `c${state.version}`, status: "applied", duplicate: false, snapshot: snapshot(state) });
-      if (command.type === "step") reveal(command.payload?.count ?? 1);
+      if (command.type === "step") await reveal(command.payload?.count ?? 1);
       if (command.type === "seek" || command.type === "restart") {
         const target = command.type === "seek" ? command.payload!.time! : openTime(INITIAL_BARS - 1);
         state.cursor = (Date.parse(target) - START) / STEP_MS;
@@ -121,6 +125,7 @@ async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0 }
         send("cursor.advanced", cursor);
         send("state.changed", { status: "paused", speed: 10 });
       }
+      await fulfillJson(route, { commandId: `c${state.version}`, status: "applied", duplicate: false, snapshot: snapshot(state) });
       return;
     }
     if (request.method() === "POST" && path.endsWith("/replay/sessions")) {
@@ -129,9 +134,11 @@ async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0 }
       return fulfillJson(route, snapshot(state), 202);
     }
     if (path.endsWith("/bars")) {
+      const { cursor } = state;
+      await new Promise((done) => setTimeout(done, barsDelay));
       return fulfillJson(route, {
-        sessionId: "replay-pause", trackId: "track-0", chartTimeframe: "15m", cursorSeq: state.cursor,
-        visibleThrough: openTime(state.cursor), bars: Array.from({ length: state.cursor + 1 }, (_, index) => bar(index)),
+        sessionId: "replay-pause", trackId: "track-0", chartTimeframe: "15m", cursorSeq: cursor,
+        visibleThrough: openTime(cursor), bars: Array.from({ length: cursor + 1 }, (_, index) => bar(index)),
       });
     }
     return fulfillJson(route, snapshot(state), request.method() === "POST" ? 202 : 200);
@@ -156,7 +163,7 @@ test("Pause inside a 10x batch shows the bars the backend revealed, and Next add
 
   await page.getByRole("button", { name: "Play", exact: true }).first().click();
   await expect.poll(() => backend.state.status).toBe("playing");
-  backend.reveal(BATCH);
+  await backend.reveal(BATCH);
   // Two or three of the ten bars are drawn by now.
   await page.waitForTimeout(280);
   const moving = await chartPrice(page);
@@ -347,27 +354,50 @@ async function startScriptedReplay(page: Page) {
 
 for (const latency of [0, 300]) {
   test(`what a script draws at and after its last bar stays while a fast Replay is drawn (answers after ${latency} ms)`, async ({ page }) => {
-    await installScript(page, latency);
+    const cutoffs = await installScript(page, latency);
     const backend = await installBackend(page);
     await startScriptedReplay(page);
-
-    await page.getByRole("button", { name: "Play", exact: true }).first().click();
-    await expect.poll(() => backend.state.status).toBe("playing");
-    const watched = framesWithout(page, 3300);
-    for (let step = 0; step < 3; step += 1) {
-      backend.reveal(BATCH);
-      await page.waitForTimeout(1000);
-    }
-    const { frames, without } = await watched;
-    expect(frames).toBeGreaterThan(20);
-    expect(without).toEqual(NOTHING_MISSING);
-    await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1 + 3 * BATCH));
+    const start = INITIAL_BARS - 1;
+    cutoffs.length = 0;
+    await playSteps(page, backend, start, 3);
+    // One request a step: none for the new bars with the old cursor.
+    expect(cutoffs).toEqual([1, 2, 3].map((step) => Date.parse(openTime(start + step * BATCH)) / 1000));
   });
+}
+
+test("a fast Replay over bars seen before keeps what a script draws at its last bar", async ({ page }) => {
+  await installScript(page, 300);
+  const backend = await installBackend(page);
+  await startScriptedReplay(page);
+  const click = (button: string, target: number) =>
+    expectWholeFrames(page, target, () => page.getByRole("button", { name: button, exact: true }).first().click());
+  const start = INITIAL_BARS - 1;
+  await click("Forward 10 bars", start + 10);
+  await click("Forward 10 bars", start + 20);
+  await click("Next bar", start + 21);
+  // The answers for the bars played next are made on the way back.
+  for (const target of [start + 11, start + 1, start - 9]) await click("Rewind 10 bars", target);
+  await playSteps(page, backend, start - 9, 3);
+});
+
+/** Plays `steps` steps of ten bars from the bar `start`, a second each, as at 10x. */
+async function playSteps(page: Page, backend: Awaited<ReturnType<typeof installBackend>>, start: number, steps: number) {
+  await page.getByRole("button", { name: "Play", exact: true }).first().click();
+  await expect.poll(() => backend.state.status).toBe("playing");
+  const watched = framesWithout(page, steps * 1000 + 300);
+  for (let step = 0; step < steps; step += 1) {
+    await backend.reveal(BATCH);
+    await page.waitForTimeout(960);
+  }
+  const { frames, without } = await watched;
+  expect(frames).toBeGreaterThan(20);
+  expect(without).toEqual(NOTHING_MISSING);
+  await expect.poll(() => chartPrice(page)).toBe(closeText(start + steps * BATCH));
 }
 
 test("a step back shows the bars and their indicators in one frame", async ({ page }) => {
   const cutoffs = await installScript(page, 300);
-  await installBackend(page);
+  await installBackend(page, { seekDelay: 60, barsDelay: 200 });
   await startScriptedReplay(page);
   const shown = INITIAL_BARS - 1 + 2 * BATCH;
   for (let step = 0; step < 2; step += 1) await page.getByRole("button", { name: "Forward 10 bars", exact: true }).first().click();

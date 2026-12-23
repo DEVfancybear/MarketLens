@@ -356,6 +356,17 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   Keep input cadence tests separate and report frame peaks alongside the average.
 - Where: `tests/browser/chartSwitchBenchmark.spec.ts` TC-CHART-02. Added: 2026-12-18.
 
+### Let a Replay mock send its messages apart, as production does
+- Symptom: the frame test of a fast Replay passed, production still lost the labels in 119 of 361 frames; quick clicks on Previous bar lost every
+  second step there only (2026-12-23).
+- Cause: the mock sent bars and cursor back to back and answered at once, so the page never rendered between them. On production the bars come first,
+  the cursor some 10 ms later, the bars of a step back after another request.
+- Do: in `replayPause.spec.ts` keep the 40 ms between bars and cursor, `seekDelay` and `barsDelay`, answer a command after its messages, and
+  count the requests (`cutoffs`). Walk over bars seen before as well: their answers come from the cache. After a deploy count frames on production too.
+- A hidden pane draws ~3 frames a second. For counting, replace `requestAnimationFrame` in the tab by a 60 Hz loop over a `MessageChannel`; the app and
+  the counter then share it, with real data and latency.
+- Where: `tests/browser/replayPause.spec.ts`. Added: 2026-12-23.
+
 ### A Replay mock must echo the requested track, or the client restarts the session
 - Symptom: a local Replay harness created and deleted sessions in a loop and never delivered a bar.
 - Cause: the client compares the created session's track symbol and timeframe with the request. A mock that answers a fixed `EURUSD` for an empty-symbol request counts as a different track, so the client closes and recreates it.

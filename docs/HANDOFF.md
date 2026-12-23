@@ -9,8 +9,15 @@ User: "Còn lại => fix", the two points left by "Polylines in a fast Replay" b
 - What a script draws for its last bar alone (`if barstate.islast` with `label.new(bar_index, …)` or a short line or box,
   `plotshape(barstate.islast)`, `show_last = 1`) blinked at 2x and more: the server computes a step of several bars at once and the page
   hid it until the step's last bar was drawn. One answer does not tell such a label from a signal, two do: it is gone from its bar and stands as
-  far from the new last bar. `withLastBarDrawings` (`services/lastBarDrawings.ts`) compares each Replay answer with the one before and notes
-  `movesWith`; labels, marks and drawings with it stand at the last bar drawn (`barPlace.ts`, `seriesThroughCutoff`).
+  far from the other last bar. `withLastBarDrawings` (`services/lastBarDrawings.ts`) compares each Replay answer with the newest one for another
+  last bar, earlier or later, and both get the note `movesWith` (`rememberReplayAnswer`); labels, marks and drawings with it stand at the last bar
+  drawn (`barPlace.ts`, `seriesThroughCutoff`).
+- The first version (`409368a7`) passed its tests and still blinked on production: 119 of 361 frames at 10x after some steps back. Two reasons. Answers
+  made on the way back were compared with nothing. And the server sends the bars of a step and its cursor as two messages: between them the page asked for
+  the new bars with the old cursor, and that answer took the place of the noted one. Now the store publishes bars with their cursor (`waitingBars`), which
+  also saves one request per step, and an answer shown again from the cache is the fallback for the next step.
+- Quick clicks on Previous bar lost steps on production (4 clicks, 2 bars): the next click counted from a bar the server had already left. It now counts from
+  where the step before goes (`lastStepBack` in `replaySocket.ts`).
 - A step back, or the start of a Replay, left the chart without indicators for ~0.4 s: the answer at hand knows later bars and may not be shown.
   `useChartSeries` now returns bars and Replay cursor together and keeps the old picture until the indicators of the earlier bar are there,
   0.7 s at most; then both change in one frame. Later bars are never mixed into an earlier chart. After several quick clicks the newest step that is
@@ -24,7 +31,7 @@ User: "Còn lại => fix", the two points left by "Polylines in a fast Replay" b
 - Limits: KNOWN_ISSUES, "Replay from 2x on".
 - Found on the way: the React Compiler had skipped `PriceChart` since `80c56f92` and `LineControl`: a `void revision` in a useMemo, a
   `ref.current ??= …` in an effect, a prop default that reads another prop. All rewritten, the report says `without a cache: 0` again (477 compiled).
-  1,618 unit tests and the whole browser suite pass (200, 28 opt-in ones skipped); render benchmark 373 renders per 240 ticks (379 before), p95 16.8 ms.
+  1,620 unit tests and the whole browser suite pass (201, 28 opt-in ones skipped); render benchmark 373 renders per 240 ticks (379 before), p95 16.8 ms.
 
 ## Shapes and Brushes like TradingView (2026-12-23)
 

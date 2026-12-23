@@ -41,6 +41,8 @@ export class ReplayClientStore {
     unavailableTracks: [],
     seekingTo: null,
   };
+  /** Bars whose cursor is still on its way. The server sends both, one after the other. */
+  private waitingBars: Record<string, ReplayBar[]> = {};
   private listeners = new Set<Listener>();
   private controlOverrides: ReplayControlOverrides = {};
   private optimisticRevision = 0;
@@ -88,7 +90,10 @@ export class ReplayClientStore {
     }
     if (current?.id !== snapshot.id) {
       this.controlOverrides = {};
+      this.waitingBars = {};
     }
+    // The snapshot is newer than the cursor events of these bars, which are dropped as duplicates.
+    for (const trackId of Object.keys(this.waitingBars)) this.publishWaitingBars(trackId);
     const trackIds = new Set(snapshot.tracks.map((track) => track.id));
     const barsByTrack = Object.fromEntries(
       Object.entries(this.projection.barsByTrack).filter(([trackId]) => trackIds.has(trackId)),
@@ -119,6 +124,7 @@ export class ReplayClientStore {
       return;
     }
     this.controlOverrides = {};
+    this.waitingBars = {};
     this.serverControls = { status: snapshot.status, speed: snapshot.speed };
     const trackIds = new Set(snapshot.tracks.map((track) => track.id));
     const nextBars = Object.fromEntries(
@@ -210,6 +216,7 @@ export class ReplayClientStore {
   replaceBars({ sessionId, trackId, bars, cursorSeq, visibleThrough }: ReplayRevealedBarsSnapshot): boolean {
     const { snapshot } = this.projection;
     if (snapshot?.id !== sessionId) return false;
+    delete this.waitingBars[trackId];
     this.projection = {
       ...this.projection,
       snapshot: {
@@ -261,6 +268,7 @@ export class ReplayClientStore {
       if (!payload.trackId || typeof payload.cursorSeq !== "number" || !payload.visibleThrough) {
         return "invalid";
       }
+      this.publishWaitingBars(payload.trackId);
       next = {
         ...next,
         tracks: next.tracks.map((track) => {
@@ -281,22 +289,12 @@ export class ReplayClientStore {
     } else if (event.type === "track.bar.upsert") {
       const payload = event.payload as { trackId?: string; bar?: ReplayBar };
       if (!payload.trackId || !isReplayBar(payload.bar)) return "invalid";
-      const existing = this.projection.barsByTrack[payload.trackId] ?? [];
-      const bars = mergeReplayBars(existing, [payload.bar]);
-      this.projection = {
-        ...this.projection,
-        barsByTrack: { ...this.projection.barsByTrack, [payload.trackId]: bars },
-      };
+      this.waitForCursor(payload.trackId, [payload.bar]);
     } else if (event.type === "track.bars.batch") {
       const payload = event.payload as { trackId?: string; bars?: ReplayBar[] };
       if (!payload.trackId || !Array.isArray(payload.bars) ||
         payload.bars.length === 0 || !payload.bars.every(isReplayBar)) return "invalid";
-      const existing = this.projection.barsByTrack[payload.trackId] ?? [];
-      const bars = mergeReplayBars(existing, payload.bars);
-      this.projection = {
-        ...this.projection,
-        barsByTrack: { ...this.projection.barsByTrack, [payload.trackId]: bars },
-      };
+      this.waitForCursor(payload.trackId, payload.bars);
     } else if (event.type === "track.reset") {
       const payload = event.payload as { trackId?: string };
       if (!payload.trackId) return "invalid";
@@ -323,6 +321,19 @@ export class ReplayClientStore {
     this.projection = { ...this.projection, snapshot: next, error: null };
     this.emit();
     return "applied";
+  }
+
+  /** Indicators computed on the new bars with the old cursor answered for neither, and cost a request each step. */
+  private waitForCursor(trackId: string, bars: ReplayBar[]): void {
+    this.waitingBars[trackId] = [...(this.waitingBars[trackId] ?? []), ...bars];
+  }
+
+  private publishWaitingBars(trackId: string): void {
+    const waiting = this.waitingBars[trackId];
+    if (!waiting) return;
+    delete this.waitingBars[trackId];
+    const bars = mergeReplayBars(this.projection.barsByTrack[trackId] ?? [], waiting);
+    this.projection = { ...this.projection, barsByTrack: { ...this.projection.barsByTrack, [trackId]: bars } };
   }
 
   private emit(): void {

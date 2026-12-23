@@ -8,7 +8,7 @@ import {
 import { isApiError } from "@/services/api/errors";
 import type { IndicatorRuntimeError } from "@/services/api/resources/indicatorRuntimeApi";
 import { indicatorCandleWindow } from "@/services/indicatorCandleWindow";
-import { withLastBarDrawings } from "@/services/lastBarDrawings";
+import { hasSameLastBar, lastBarAnswer, withLastBarDrawings, type LastBarAnswer } from "@/services/lastBarDrawings";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
 import { withoutLegacyDashboard } from "@/services/legacyIndicatorDashboard";
 import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
@@ -46,11 +46,17 @@ const inflight = new Map<string, Promise<void>>();
 const failedAt = new Map<string, number>();
 /** Why the last run of a scope's script failed; kept through the retries, until a run succeeds. */
 const scriptErrors = new Map<string, string>();
+interface ReplayAnswer extends LastBarAnswer {
+  runtimeKey: string;
+}
 interface LatestRuntimeResult {
   result: IndicatorResult;
   closed?: readonly Candle[];
   replaySessionId?: string;
   replayCutoff?: number;
+  /** In Replay: this answer, and the newest one for another last bar. */
+  answer?: ReplayAnswer;
+  otherAnswer?: ReplayAnswer;
 }
 
 const latestByScope = new Map<string, LatestRuntimeResult>();
@@ -414,6 +420,33 @@ export function prepareCatalogIndicator(
   return next;
 }
 
+/**
+ * Makes a Replay answer the scope's latest one. It and an answer for another last bar show each other what the
+ * script draws for its last bar alone; both keep the note, for a step back may show either again.
+ */
+function rememberReplayAnswer(
+  scope: string, runtimeKey: string, result: IndicatorResult, candles: readonly Candle[], context: IndicatorRuntimeContext, cutoff: number,
+): IndicatorResult {
+  const latest = latestByScope.get(scope);
+  const answer: ReplayAnswer = { ...lastBarAnswer(result, candles, cutoff), runtimeKey };
+  const other = latest?.answer && !hasSameLastBar(latest.answer, answer) ? latest.answer : latest?.otherAnswer;
+  if (other && !hasSameLastBar(other, answer)) {
+    answer.result = withLastBarDrawings(answer, other);
+    const noted = withLastBarDrawings(other, answer);
+    if (noted !== other.result && cache.has(other.runtimeKey)) cache.set(other.runtimeKey, scope, noted, resultEntriesForScope(context));
+    other.result = noted;
+  }
+  if (answer.result !== result || !cache.has(runtimeKey)) cache.set(runtimeKey, scope, answer.result, resultEntriesForScope(context));
+  touchResult(latestByScope, scope, {
+    result: answer.result,
+    replaySessionId: normalizeReplaySessionId(context.replaySessionId),
+    replayCutoff: cutoff,
+    answer,
+    otherAnswer: other,
+  });
+  return answer.result;
+}
+
 export function ensureIndicatorRuntimeResult(
   config: IndicatorConfig,
   candles: readonly Candle[],
@@ -435,6 +468,13 @@ export function ensureIndicatorRuntimeResult(
   failedAt.delete(scope);
 
   const runtimeKey = indicatorRuntimeCacheKey(config, candles, context);
+  const cutoff = normalizeReplayCutoff(context?.replayCutoff);
+  const known = cutoff == null ? undefined : cache.get(runtimeKey);
+  if (known) {
+    // Back at a bar shown before: the next steps go on from its answer, not from a later one that may not be shown.
+    if (latestByScope.get(scope)?.result !== known) rememberReplayAnswer(scope, runtimeKey, known, candles, context!, cutoff!);
+    return;
+  }
   if (cache.has(runtimeKey) || scheduledKeys.has(runtimeKey) || inflight.has(runtimeKey)) return;
   if (continueLiveResult(scope, runtimeKey, candles)) return;
   const requestGeneration = generation;
@@ -550,23 +590,23 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
       if (requestGeneration !== generation) return;
       if (response.errors.length === 0) {
         let result = limitObjectSegments(withoutLegacyDashboard(response.result));
-        const previous = latestByScope.get(scope);
+        failedAt.delete(scope);
+        scriptErrors.delete(scope);
         const cutoff = normalizeReplayCutoff(context?.replayCutoff);
         if (cutoff != null) {
-          if (previous?.replayCutoff != null) {
-            result = withLastBarDrawings(result, cutoff, { result: previous.result, cutoff: previous.replayCutoff }, candles);
-          }
-        } else if (previous && !context?.replaySessionId) {
+          rememberReplayAnswer(scope, runtimeKey, result, candles, context!, cutoff);
+          return;
+        }
+        const previous = latestByScope.get(scope)?.result;
+        if (previous && !context?.replaySessionId) {
           const series = result.series.map((plot, index) => {
-            const prior = previous.result.series[index];
+            const prior = previous.series[index];
             if (!prior || prior.key !== plot.key) return plot;
             const data = shareIndicatorPrefix(prior.data, plot.data);
             return data === plot.data ? plot : { ...plot, data };
           });
           result = { ...result, series };
         }
-        failedAt.delete(scope);
-        scriptErrors.delete(scope);
         cache.set(
           runtimeKey,
           scope,
@@ -580,7 +620,6 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
           result,
           closed: result.forming ? closedBars(candles) : undefined,
           replaySessionId: normalizeReplaySessionId(context?.replaySessionId),
-          replayCutoff: cutoff,
         });
       } else if (!controller.signal.aborted) {
         touchResult(scriptErrors, scope, scriptErrorText(response.errors));

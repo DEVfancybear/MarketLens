@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { barsFrom, timeAtBar } from "../../src/services/barTimes";
-import { withLastBarDrawings } from "../../src/services/lastBarDrawings";
+import { lastBarAnswer, withLastBarDrawings } from "../../src/services/lastBarDrawings";
 import { seriesThroughCutoff } from "../../src/components/chart/indicatorDrawingBatch";
 import { placeLabels } from "../../src/components/chart/pineLabelPrimitive";
 import type { Candle, IndicatorOverlayLabel, IndicatorResult, IndicatorSeries } from "../../src/types";
@@ -18,9 +18,11 @@ const marks = (times: number[], mark: Partial<IndicatorSeries["mark"]> = {}): In
 const line = (from: number, to: number, more: Partial<IndicatorSeries> = {}): IndicatorSeries => ({
   key: `line:${from}`, type: "line", drawing: "line", color: "#ff0000", data: [{ time: from, value: 1 }, { time: to, value: 2 }], ...more,
 });
-/** The answer up to 70, after one up to 40. */
+/** The answer up to 70, compared with one up to 40. Each knows only the bars up to its own last one. */
 const answer = (next: Partial<IndicatorResult>, before: Partial<IndicatorResult>, [to, from] = [70, 40]): IndicatorResult =>
-  withLastBarDrawings({ id: "x", series: [], ...next }, to, { result: { id: "x", series: [], ...before }, cutoff: from }, bars);
+  withLastBarDrawings(upTo(to, next), upTo(from, before));
+const upTo = (cutoff: number, result: Partial<IndicatorResult>) =>
+  lastBarAnswer({ id: "x", series: [], ...result }, bars.filter(({ time }) => time <= cutoff), cutoff);
 const moving = (items: readonly { movesWith?: number }[]) => items.map(({ movesWith }) => movesWith ?? 0);
 
 test("bars are counted over a weekend, and in steps after the last one", () => {
@@ -65,11 +67,22 @@ test("lines, boxes and outputs on the last bars alone move on", () => {
   assert.deepEqual(moving(one.series), [0]);
 });
 
-test("an answer for the same or an earlier bar tells nothing", () => {
+test("a step back is compared with the later answer", () => {
+  const labels = (last: number, ...signals: number[]) => [...signals.map((time) => label(time, { text: "signal" })), label(last, { text: `${last}` })];
+  const back = answer({ labels: labels(40, 20, 40), series: [marks([40]), line(20, 40), line(10, 40)] },
+    { labels: labels(70, 20, 40, 60), series: [marks([70]), line(50, 70), line(10, 70)] }, [40, 70]);
+  assert.deepEqual([moving(back.labels!), moving(back.series)], [[0, 0, 40], [40, 40, 0]]);
+});
+
+test("an answer for the same bar tells nothing, and a note once made stays", () => {
   const result: IndicatorResult = { id: "x", series: [], labels: [label(40)] };
-  for (const cutoff of [40, 45, 70, 5]) {
-    assert.equal(withLastBarDrawings(result, 40, { result: { ...result, labels: [label(70)] }, cutoff }, bars), result);
+  for (const cutoff of [40, 45]) {
+    assert.equal(withLastBarDrawings(lastBarAnswer(result, bars, 40), lastBarAnswer({ ...result, labels: [label(70)] }, bars, cutoff)), result);
   }
+  const noted = answer({ labels: [label(40)] }, { labels: [label(70)] }, [40, 70]);
+  assert.equal(answer(noted, { labels: [label(60)] }, [40, 60]).labels![0], noted.labels![0]);
+  const whole = lastBarAnswer(noted, bars, 40);
+  assert.equal(withLastBarDrawings(whole, upTo(60, { labels: [label(60)] })), noted, "the same result");
 });
 
 test("what moves with the last bar stands at the last one drawn", () => {

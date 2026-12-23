@@ -610,6 +610,9 @@ export function moveActiveReplayTo(time: string): Promise<void> {
   });
 }
 
+/** The last step back. `eventSeq`: last event of its reply; the page shows the step once it has applied that one. */
+let lastStepBack: { sessionId: string; time: string; eventSeq: number } | null = null;
+
 async function executeReplayStep(count: number): Promise<void> {
   if (count > 0) {
     await runReplayCommand("step", { count });
@@ -619,13 +622,22 @@ async function executeReplayStep(count: number): Promise<void> {
   const track = projection.snapshot?.tracks[0];
   if (!track) return Promise.reject(new Error("Replay track is unavailable"));
   const bars = projection.barsByTrack[track.id] ?? [];
-  const currentIndex = bars.findLastIndex(
-    (bar) => Date.parse(bar.time) <= Date.parse(track.visibleThrough),
-  );
+  // Quick clicks: the page does not know yet where the step before went, and went to the same bar again.
+  const { id: currentSession, lastEventSeq } = projection.snapshot!;
+  const onItsWay = lastStepBack?.sessionId === currentSession && lastEventSeq < lastStepBack.eventSeq;
+  const from = Date.parse(onItsWay ? lastStepBack!.time : track.visibleThrough);
+  const currentIndex = bars.findLastIndex((bar) => Date.parse(bar.time) <= from);
   const target = bars[Math.max(0, currentIndex + count)];
   if (!target || target.time === bars[currentIndex]?.time) return Promise.resolve();
   if (!replayHasTradingState(projection.snapshot)) {
-    await runReplayCommand("seek", { time: target.time });
+    const step = { sessionId: currentSession, time: target.time, eventSeq: Infinity };
+    lastStepBack = step;
+    try {
+      step.eventSeq = (await runReplayCommand("seek", { time: target.time }))?.lastEventSeq ?? 0;
+    } catch (error) {
+      if (lastStepBack === step) lastStepBack = null;
+      throw error;
+    }
     return;
   }
   // Going back in a traded session clears every order and position. That

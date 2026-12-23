@@ -121,8 +121,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   2x and more (56 of ~170 frames).
 - Cause: such a label looks like a signal that happens to stand on the last bar. A signal must wait for its bar, the label must not, and one
   answer cannot tell them apart.
-- Do: compare with the answer before (`withLastBarDrawings`): gone from its bar and as far from the new last bar means it moves
-  (`movesWith`). First pair what stayed by start bar, price and look, or a signal exactly one step before the last bar takes the label's place, and a
+- Do: compare with an answer for another last bar, earlier or later (`withLastBarDrawings`): gone from its bar and as far from the other last bar
+  means it moves (`movesWith`). Note it in both answers: Replay shows cached ones again, also those made on the way back. First pair what stayed by start bar, price and look, or a signal exactly one step before the last bar takes the label's place, and a
   line with a fixed start that goes on to the last bar counts as moved.
 - Where: `services/lastBarDrawings.ts`, `barPlace.ts` (`movedTime`), `tests/chart/lastBarDrawings.test.ts`. Added: 2026-12-23.
 

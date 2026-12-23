@@ -146,7 +146,36 @@ test("progressive bar upserts replace only the revealed aggregate", () => {
     },
   };
   assert.equal(store.applyEvent(upsert), "applied");
-  assert.deepEqual(store.getState().barsByTrack["track-1"], [revealedBar]);
+  // The bar waits for its cursor: indicators may not be computed on it for the old one.
+  assert.equal(store.getState().barsByTrack["track-1"][0].close, 1.5);
+  const next = { ...revealedBar, time: "2026-05-01T10:01:00Z" };
+  assert.equal(store.applyEvent({ ...upsert, eventSeq: 2, type: "track.bars.batch", payload: { trackId: "track-1", bars: [next] } }), "applied");
+  const observed: unknown[] = [];
+  store.subscribe(({ snapshot: current, barsByTrack }) => observed.push([barsByTrack["track-1"], current?.tracks[0].visibleThrough]));
+  assert.equal(store.applyEvent({
+    ...upsert, eventSeq: 3, type: "cursor.advanced", payload: { trackId: "track-1", cursorSeq: 11, visibleThrough: next.time },
+  }), "applied");
+  assert.deepEqual(observed, [[[revealedBar, next], next.time]]);
+});
+
+test("a snapshot newer than the cursor of waiting bars publishes them, another session drops them", () => {
+  const bar = { time: "2026-05-01T10:01:00Z", open: 1, high: 3, low: .5, close: 2, volume: 12, complete: true };
+  const upsert: ReplayEventEnvelope = {
+    sessionId: "session-1", eventSeq: 1, version: 2, simulatedTime: bar.time, type: "track.bar.upsert", payload: { trackId: "track-1", bar },
+  };
+  const waiting = () => {
+    const store = new ReplayClientStore();
+    store.replaceSnapshot(snapshot());
+    assert.equal(store.applyEvent(upsert), "applied");
+    assert.equal(store.getState().barsByTrack["track-1"], undefined);
+    return store;
+  };
+  const same = waiting();
+  same.replaceSnapshot({ ...snapshot(), lastEventSeq: 2 });
+  assert.deepEqual(same.getState().barsByTrack["track-1"], [bar]);
+  const other = waiting();
+  other.replaceSnapshot({ ...snapshot(), id: "session-2" });
+  assert.equal(other.getState().barsByTrack["track-1"], undefined);
 });
 
 test("track reset retains the coherent chart until HTTP hydration", () => {
@@ -215,6 +244,10 @@ test("high-speed bar batches are applied as one ordered projection event", () =>
     sessionId: "session-1", eventSeq: 1, version: 2,
     simulatedTime: "2026-05-01T10:02:00Z", type: "track.bars.batch",
     payload: { trackId: "track-1", bars },
+  }), "applied");
+  assert.equal(store.applyEvent({
+    sessionId: "session-1", eventSeq: 2, version: 2, simulatedTime: "2026-05-01T10:02:00Z", type: "cursor.advanced",
+    payload: { trackId: "track-1", cursorSeq: 12, visibleThrough: "2026-05-01T10:02:00Z" },
   }), "applied");
   assert.deepEqual(store.getState().barsByTrack["track-1"], bars);
 });
