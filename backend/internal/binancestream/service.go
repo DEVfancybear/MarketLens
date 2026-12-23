@@ -157,7 +157,7 @@ func NewService(cfg Config) *Service {
 	s := &Service{
 		cfg:             cfg,
 		market:          cfg.Market,
-		rest:            newRESTClient(cfg.RESTURL, cfg.Market.apiPath, nil, cfg.RESTConcurrency),
+		rest:            newRESTClient(cfg.RESTURL, cfg.Market.apiPath, cfg.RESTConcurrency),
 		quoteAssets:     quoteAssets,
 		catalog:         make(map[string]marketfeed.Symbol),
 		ticks:           make(map[string]marketfeed.Tick),

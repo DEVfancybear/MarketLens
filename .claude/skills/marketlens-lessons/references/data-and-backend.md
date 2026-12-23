@@ -1000,6 +1000,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `frontend/package.json` overrides,
   `tests/architecture/serverModulesWithoutRequireEsm.test.ts`. Added: 2026-12-09.
 
+### Check in which region Vercel makes the page
+- Symptom: every page open waited 0.34 s for the HTML, a static file 0.07 s.
+- Cause: `x-vercel-id: hkg1::iad1`: the user enters in Hong Kong, the function ran in Washington (Vercel's default). The page
+  has a CSP nonce, so it is made for every visit.
+- Do: `frontend/vercel.json` `functions["src/app/page.tsx"].regions`. `preferredRegion` is deprecated in Next 16. Leave routes
+  that talk to a database near that database. After the push look at `x-vercel-id` and that the deployment succeeded.
+- Measure the HTML with `finalResponseHeadersStart`: `responseStart` is the `103 Early Hints` answer (33 ms). A hidden tab does
+  not paint: one gave "9.75 s to first content", the visible page 0.53 s.
+- Where: `frontend/vercel.json`. Added: 2026-12-23.
+
 ### A symbol catalog outage is per feed: judge it by the chart symbol's feed
 - Symptom: with MT5's `/symbols` down and Binance up, an MT5 chart showed no "Market data
   unavailable" notice and a new profile opened `BINANCE:0GUSDC` (alphabetically first pair);
@@ -1093,6 +1103,23 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   asked key returned at once; `pendingFills` names the keys to wait for. A new fold must be added there.
 - Where: `brokerfeed/service.go` `AwaitHistoryFill`, `marketfeed/handler.go`, `latestWindowLoader.ts`.
   Added: 2026-12-22.
+
+### Read a long window as spans of time together, not page after page
+- Symptom: the first indicator on a Binance symbol took 0.4-1.7 s, on MT5 0.06-0.37 s.
+- Cause: Binance returns at most 1000 bars; each page waited for the one after it to learn where it ends.
+- Do: on an interval of fixed length compute every page's start and end and read them at once. Leave the oldest page without
+  a start, then a short one means the pair has no older bars. A halt leaves gaps: go on page by page for what is missing.
+- Never let a span reach before 1970: Binance ignored such an end and returned the newest bars (weekly, 5000 bars).
+- Compare with the page by page read on real history, closed bars only: the running bar differs between any two reads.
+- Where: `binancestream/rest.go` `klineSpans`, `rest_test.go`. Added: 2026-12-23.
+
+### Ask again when a kept connection stays silent
+- Symptom: one history request in production had no answer for 20 s, the client's whole time limit.
+- Cause: likely a dead kept connection: nothing fails, the request just waits. Go repeats a request by itself only
+  when the connection reports an error.
+- Do: after a wait longer than any normal answer (measure it: 0.7 s, so 0.8 s) send a GET once more through a client with
+  its own transport; the first answer of any status counts. Not while the server asks to back off, and only for GET.
+- Where: `binancestream/rest.go` `fetch`, `TestAStuckConnectionDoesNotHoldARead`. Added: 2026-12-23.
 
 ### Build a US stock's daily, weekly and monthly bars from its regular session
 - Symptom: AAPLm's daily open was 0.41% off TradingView on average, TSLAm's 0.67%, and today's candle began hours before 09:30.

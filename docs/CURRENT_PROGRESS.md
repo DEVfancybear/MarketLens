@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Slow loads (2026-12-23): long Binance history is read in one go and a silent request is asked again (needs a backend redeploy);
+  the page is made in Hong Kong and connects to the API early (deployed by Vercel).
 - Pine follow-ups (2026-12-23): labels keep their bar when new bars open; a script that fails says why behind its title, as on TradingView;
   the drawing layer cannot read a chart that was removed. On production since 2026-12-23 and checked there. Labels also keep their number
   after a reload (the server reads enough history for that), on production too. Replay shows labels and marks after the last bar, like

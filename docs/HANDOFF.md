@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-23.
 
+## Slow loads: Binance history, page open (2026-12-23)
+
+The user asked to fix every slow load. Everything a user does was measured on production first; two causes were worth fixing.
+
+- Binance history (`binancestream/rest.go`, **needs a backend redeploy**): Binance returns at most 1000 bars a request, and the pages were read
+  one after the other. A first indicator on a Binance symbol waited 0.4-1.7 s for 5100 bars (MT5: 0.06-0.37 s). The pages are now spans of
+  time read together (`klineSpans`). Months have no fixed length, and a pair whose trading was halted leaves gaps: these go on page by page.
+- A Binance request that got no answer held the chart for the whole 20 s limit (seen once on production, cause not proven: a dead kept
+  connection behaves exactly so in a test). `fetch` asks again on a second connection after 0.8 s; 450 answers with 1000 bars took at most
+  0.7 s. No second request while Binance asks to back off.
+- Page open (Vercel deploys it): the page's HTML was made in Washington (`iad1`) for a user who enters in Hong Kong, about 0.28 s of the
+  0.34 s. `frontend/vercel.json` moves that one function to `hkg1`. The push and notification routes stay: they talk to Firestore, whose
+  region is not recorded here. The page also asks the browser to connect to the API early (`apiOrigin.ts`, `preconnect` in `layout.tsx`).
+- Measured, before and after, on real Binance from the user's PC: 5100 bars of 8 pairs 0.82-1.73 s, now 0.29-0.59 s (one of 1.5 s). Closed bars are
+  identical to the page by page read in 22 cases of spot and futures; only the running bar moves between two reads.
+- Looked at and left: watchlist, interval and range clicks 22-113 ms; search 114-436 ms; MT5 first reads of 32 symbols up to 0.9 s, some 1.5 s (MT5 builds
+  the timeframe). A stock's days from the API's `1D` bars instead of 30m pages are the same days but not faster. Smaller pages for that panel
+  save a chart 0.17 s only when both reads meet in the single MT5 slot.
+
 ## Labels and marks after the last bar in Replay (2026-12-23)
 
 Found while Replay was checked on the production page. On production since 2026-12-23 (backend redeployed by the user).

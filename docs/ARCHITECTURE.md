@@ -9,7 +9,7 @@ controls, multi-account MT5 execution) built as a monorepo:
 
 ```text
 .github/workflows/ci.yml     CI: frontend, Go, Rust, Windows backend artifact
-frontend/                    Next.js app (Vercel)
+frontend/                    Next.js app (Vercel; vercel.json puts the page's function in Hong Kong)
 backend/
   cmd/api                    Go HTTP API / BFF
   cmd/migrate                Forward-only PostgreSQL migrations (embedded)
@@ -346,7 +346,9 @@ streams) carries `aggTrade` for symbols browsers or alerts stream and `kline_<in
 series read in the last 30 minutes. Trades are coalesced per 100 ms into low/high/last ticks
 (volume = traded quantity). Klines keep the cached latest window current, so the browser's
 periodic latest-bars refresh is a memory read. History goes to REST once (single-flight,
-429/418 back-off); older pages are cursor-cached; reconnect gaps are backfilled from
+429/418 back-off); a window longer than Binance's 1000 bars is read as spans of time at once
+(`klineSpans`), and a silent request is sent again on a second connection (`fetch`). Older
+pages are cursor-cached; reconnect gaps are backfilled from
 `aggTrades`. Weekly bars open Monday 00:00 UTC, monthly bars on the 1st.
 
 Frontend: `services/market-data/backendFeeds.ts` is the only place that knows how the feeds

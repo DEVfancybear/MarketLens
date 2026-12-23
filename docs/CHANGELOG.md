@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Slow loads: Binance history and page open (2026-12-23)
+
+- Long Binance windows are read with all their pages at once; a request without an answer for 0.8 s is sent again on another connection.
+- The page's HTML is made in Hong Kong instead of Washington, and the browser connects to the API while the scripts load.
+- Files Modified: `backend/internal/binancestream/{rest,service}.go`, `rest_test.go`. **Needs a backend redeploy.** `frontend/vercel.json`,
+  `frontend/src/app/layout.tsx`, `frontend/src/services/api/apiOrigin.ts`, `tests/chart/apiOrigin.test.ts`.
+
 ### Fix - Labels and marks after the last bar in Replay (2026-12-23)
 
 - Replay shows labels and marks that a script puts after the last bar (`label.new(bar_index + n)`, `plotshape(offset = n)`), as the live chart does,

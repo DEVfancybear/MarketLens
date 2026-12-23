@@ -6,7 +6,9 @@ Last updated: 2026-12-23.
 
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
+- After the next backend redeploy (2026-12-23): time the first indicator on a few Binance symbols on production (0.4-1.7 s before). - Low
+- `historyFeed.ts` could read `1D` for US stocks instead of pages of 30m (2026-12-22). Measured 2026-12-23 on 5 stocks: the same days, a fifth
+  of the data, not faster. Only worth it for the simpler code. - Low
 - US stock charts, regular hours only (2026-12-22): TradingView's default session, where 2H/4H bars start at 09:30 New York; ours always
   shows 24 hours. The user set it aside for later. - Medium
 - Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on

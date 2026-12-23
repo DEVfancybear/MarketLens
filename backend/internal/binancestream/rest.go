@@ -31,35 +31,65 @@ const aggTradePageLimit = 1000
 type restClient struct {
 	baseURL string
 	apiPath string
-	http    *http.Client
-	slots   chan struct{}
+	// clients keep connections of their own: the second one sends a request
+	// again when the first one's connection gives no answer.
+	clients [2]*http.Client
+	// patience is how long a request may stay without an answer before it is
+	// sent again. Of 450 answers with 1000 bars, 99% took under 0.5 s and the
+	// slowest 0.7 s.
+	patience time.Duration
+	slots    chan struct{}
 
 	mu           sync.Mutex
 	blockedUntil time.Time
 }
 
-func newRESTClient(baseURL, apiPath string, client *http.Client, concurrency int) *restClient {
-	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
-	}
+func newRESTClient(baseURL, apiPath string, concurrency int) *restClient {
 	if concurrency <= 0 {
-		concurrency = 4
+		// The five pages of the longest window, and room for other charts.
+		concurrency = 8
 	}
-	return &restClient{
-		baseURL: strings.TrimRight(baseURL, "/"),
-		apiPath: apiPath,
-		http:    client,
-		slots:   make(chan struct{}, concurrency),
+	client := &restClient{
+		baseURL:  strings.TrimRight(baseURL, "/"),
+		apiPath:  apiPath,
+		patience: 800 * time.Millisecond,
+		slots:    make(chan struct{}, concurrency),
+	}
+	for i := range client.clients {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		// A connection that died without a word is found by a ping, not by the
+		// next chart.
+		transport.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 5 * time.Second}
+		client.clients[i] = &http.Client{Timeout: restReadTimeout, Transport: transport}
+	}
+	return client
+}
+
+func (c *restClient) closeIdle() {
+	for _, client := range c.clients {
+		client.CloseIdleConnections()
 	}
 }
 
 var errRateLimited = errors.New("Binance asked to back off (rate limit)")
 
-func (c *restClient) get(ctx context.Context, path string, query url.Values, out any) error {
+// blocked is how much longer Binance wants no calls.
+func (c *restClient) blocked() time.Duration {
 	c.mu.Lock()
-	blocked := time.Until(c.blockedUntil)
-	c.mu.Unlock()
-	if blocked > 0 {
+	defer c.mu.Unlock()
+	return time.Until(c.blockedUntil)
+}
+
+func (c *restClient) backOff(wait time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if until := time.Now().Add(wait); until.After(c.blockedUntil) {
+		c.blockedUntil = until
+	}
+}
+
+func (c *restClient) get(ctx context.Context, path string, query url.Values, out any) error {
+	if blocked := c.blocked(); blocked > 0 {
 		return fmt.Errorf("%w for %s", errRateLimited, blocked.Round(time.Second))
 	}
 
@@ -74,23 +104,15 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.http.Do(req)
+	resp, done, err := c.fetch(ctx, endpoint)
 	if err != nil {
 		return fmt.Errorf("Binance %s: %w", path, err)
 	}
-	defer resp.Body.Close()
+	defer done()
 
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusTeapot {
 		wait := retryAfter(resp.Header.Get("Retry-After"))
-		c.mu.Lock()
-		if until := time.Now().Add(wait); until.After(c.blockedUntil) {
-			c.blockedUntil = until
-		}
-		c.mu.Unlock()
+		c.backOff(wait)
 		return fmt.Errorf("%w (HTTP %d, retry after %s)", errRateLimited, resp.StatusCode, wait)
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -98,6 +120,80 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 		return fmt.Errorf("Binance %s: HTTP %d %s", path, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// fetch sends a GET, and once more on a connection of its own when the first
+// one fails or gives no answer for `patience`. A connection can die without a
+// word (a router forgot it), and a chart then waited for the whole time limit.
+// The first answer counts, whatever its status: only silence is asked again.
+// The caller calls done when it has read the body.
+func (c *restClient) fetch(ctx context.Context, endpoint string) (resp *http.Response, done func(), err error) {
+	type answer struct {
+		attempt int
+		resp    *http.Response
+		err     error
+	}
+	answers := make(chan answer, len(c.clients))
+	var cancels [len(c.clients)]context.CancelFunc
+	sent, open := 0, 0
+	send := func() {
+		attempt := sent
+		attemptCtx, cancel := context.WithCancel(ctx)
+		cancels[attempt] = cancel
+		sent, open = sent+1, open+1
+		go func() {
+			req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, endpoint, nil)
+			if err != nil {
+				answers <- answer{attempt: attempt, err: err}
+				return
+			}
+			resp, err := c.clients[attempt].Do(req)
+			answers <- answer{attempt: attempt, resp: resp, err: err}
+		}()
+	}
+	// closeOthers ends the attempts still under way.
+	closeOthers := func(kept int) {
+		for attempt, cancel := range cancels {
+			if cancel != nil && attempt != kept {
+				cancel()
+			}
+		}
+		if open > 0 {
+			go func(late int) {
+				for range late {
+					if other := <-answers; other.resp != nil {
+						_ = other.resp.Body.Close()
+					}
+				}
+			}(open)
+		}
+	}
+
+	send()
+	silence := time.NewTimer(c.patience)
+	defer silence.Stop()
+	for {
+		select {
+		case got := <-answers:
+			open--
+			if got.err == nil {
+				closeOthers(got.attempt)
+				return got.resp, func() {
+					_ = got.resp.Body.Close()
+					cancels[got.attempt]()
+				}, nil
+			}
+			err = got.err
+		case <-silence.C:
+		}
+		if sent < len(c.clients) && ctx.Err() == nil && c.blocked() <= 0 {
+			send()
+		}
+		if open == 0 {
+			closeOthers(-1)
+			return nil, nil, err
+		}
+	}
 }
 
 func retryAfter(raw string) time.Duration {
@@ -133,7 +229,7 @@ func (c *restClient) exchangeInfo(ctx context.Context, query url.Values) ([]exch
 }
 
 // klines reads up to `limit` bars. endTimeMS > 0 bounds the newest bar's open
-// time (inclusive), startTimeMS > 0 the oldest. Paginates past 1000 bars.
+// time (inclusive), startTimeMS > 0 the oldest. Past 1000 bars it reads pages.
 func (c *restClient) klines(ctx context.Context, symbol, interval string, limit int, startTimeMS, endTimeMS int64) ([]marketfeed.Candle, error) {
 	if limit <= 0 {
 		return []marketfeed.Candle{}, nil
@@ -156,9 +252,19 @@ func (c *restClient) klines(ctx context.Context, symbol, interval string, limit 
 		}
 		return marketfeed.NormalizeCandles(collected), nil
 	}
-	// Backward pages from endTime (or now).
-	end := endTimeMS
-	for len(collected) < limit {
+	// Backward from endTime (or now): the pages of a long window together, then
+	// one by one what a halt left out.
+	end, more := endTimeMS, true
+	if step := intervalStepMS(interval); limit > klinePageLimit && step > 0 {
+		var err error
+		if collected, more, err = c.klineSpans(ctx, symbol, interval, step, limit, endTimeMS); err != nil {
+			return nil, err
+		}
+		if len(collected) > 0 {
+			end = collected[0].Time*1000 - 1
+		}
+	}
+	for more && len(collected) < limit {
 		page := min(limit-len(collected), klinePageLimit)
 		candles, err := c.klinePage(ctx, symbol, interval, page, 0, end)
 		if err != nil {
@@ -170,7 +276,66 @@ func (c *restClient) klines(ctx context.Context, symbol, interval string, limit 
 		}
 		end = candles[0].Time*1000 - 1
 	}
-	return marketfeed.NormalizeCandles(collected), nil
+	collected = marketfeed.NormalizeCandles(collected)
+	return collected[max(0, len(collected)-limit):], nil
+}
+
+// klineClockSkewBars is how many bars this computer's clock may be behind
+// Binance's without a long window missing its newest bars.
+const klineClockSkewBars = 10
+
+// intervalStepMS is the time between two bars, 0 for months.
+func intervalStepMS(interval string) int64 {
+	timeframe, ok := appTimeframe(interval)
+	if !ok || timeframe == "1M" {
+		return 0
+	}
+	return marketfeed.TimeframeSeconds(timeframe) * 1000
+}
+
+// klineSpans reads the time that `limit` bars before endTimeMS (or now) take
+// when none is missing, all its pages at once. A page is a span of time, so
+// it needs no answer of another page, and no bar can fall between two. The
+// oldest page has no start: when it is short, the pair has no older bars.
+// A market that halted has fewer bars in a span, and `more` before them.
+func (c *restClient) klineSpans(
+	ctx context.Context, symbol, interval string, step int64, limit int, endTimeMS int64,
+) (candles []marketfeed.Candle, more bool, err error) {
+	newest, bars := endTimeMS, limit
+	if newest <= 0 {
+		newest, bars = time.Now().UnixMilli()+klineClockSkewBars*step, limit+klineClockSkewBars
+	}
+	// No bar opens before 1970, and Binance takes no time before it.
+	bars = int(min(int64(bars), newest/step))
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	pages := make([][]marketfeed.Candle, (bars+klinePageLimit-1)/klinePageLimit)
+	var wait sync.WaitGroup
+	for i := range pages {
+		wait.Go(func() {
+			to, from, count := newest-int64(i*klinePageLimit)*step, int64(0), klinePageLimit
+			if i < len(pages)-1 {
+				from = to - int64(count)*step + 1
+			} else {
+				count = bars - i*klinePageLimit
+			}
+			page, err := c.klinePage(ctx, symbol, interval, count, from, to)
+			if err != nil {
+				cancel(err)
+			} else if i == len(pages)-1 {
+				more = len(page) >= count
+			}
+			pages[i] = page
+		})
+	}
+	wait.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return nil, false, err
+	}
+	for i := len(pages) - 1; i >= 0; i-- {
+		candles = append(candles, pages[i]...)
+	}
+	return candles, more, nil
 }
 
 func (c *restClient) klinePage(ctx context.Context, symbol, interval string, limit int, startTimeMS, endTimeMS int64) ([]marketfeed.Candle, error) {

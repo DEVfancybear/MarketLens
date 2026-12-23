@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
+import { preconnect } from 'react-dom';
+import { apiOrigin } from '@/services/api/apiOrigin';
 import './globals.css';
 import { Providers } from './providers';
 
@@ -27,6 +29,10 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // A nonce is unique per request, so the root must not be statically cached.
   await connection();
+  // The scripts take a while to load; the connection of their first requests is
+  // open by then. It is another one without the credentials mode of those.
+  const api = apiOrigin();
+  if (api) preconnect(api, { crossOrigin: 'use-credentials' });
   return (
     <html lang="en" className="theme-dark" suppressHydrationWarning>
       <body>
