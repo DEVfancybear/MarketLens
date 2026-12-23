@@ -155,6 +155,8 @@ const HANDLE_SIDES: Readonly<Record<BoxHandleIndex, { x?: "left" | "right"; y?: 
  * Resize a two-point box through one of its eight handles: a corner moves two
  * of its sides, a middle one. Each point keeps the sides it had when the drag
  * began (TradingView, 2026-12-23), also when a side crosses the one opposite.
+ * With `context.live` the box goes on from where the last move left it: what
+ * it grew with Shift stays when the key is released.
  */
 export function moveBoxSelectionAnchor(
   originalPoints: Point[],
@@ -164,57 +166,63 @@ export function moveBoxSelectionAnchor(
 ): Point[] {
   const [first, second] = originalPoints;
   const sides = HANDLE_SIDES[anchorIndex as BoxHandleIndex];
-  const points = originalPoints.map((point) => ({ ...point }));
+  const live = context?.live ?? originalPoints;
+  const points = live.map((point) => ({ ...point }));
   if (!first || !second || !sides || !Number.isFinite(pointer.time) || !Number.isFinite(pointer.price)) return points;
   // Which of the two points lies on the side that moves; the other one is opposite.
   const x = sides.x && ((sides.x === "left") === (first.time <= second.time) ? 0 : 1);
   const y = sides.y && ((sides.y === "top") === (first.price >= second.price) ? 0 : 1);
   const projection = context?.constrained ? context.projection : undefined;
-  const at = projection && x !== undefined && y !== undefined
+  const isCorner = x !== undefined && y !== undefined;
+  if (projection && !isCorner) {
+    const grown = growAcross(points, pointer, x !== undefined ? { axis: "x", index: x } : { axis: "y", index: y! }, projection, context?.barSpacing);
+    if (grown) return grown;
+  }
+  const at = projection && isCorner
     ? squareCorner({ time: points[1 - x].time, price: points[1 - y].price }, pointer, projection) ?? pointer
     : pointer;
   if (x !== undefined) points[x].time = at.time;
   if (y !== undefined) points[y].price = at.price;
-  if (!projection || (x !== undefined && y !== undefined)) return points;
-  return growAcross(originalPoints, points, y, projection, context?.barSpacing) ?? points;
+  return points;
 }
 
 /**
- * Shift on a middle handle: the box also grows the other way, to both sides
- * (TradingView). Dragged sideways it gets as much higher as it gets wider;
- * dragged up or down (`side`: the point that moves) each end moves as far as
- * that, in whole bars.
+ * Shift on a middle handle: the box also grows the other way, to both sides.
+ * TradingView adds what each move of the pointer changes. Sideways the box
+ * gets as much higher as it gets wider. Up and down the side goes in steps of
+ * a bar, and both ends move out by as many bars. A box pressed flat turns
+ * over and grows again.
  */
 function growAcross(
-  before: readonly Point[],
-  after: readonly Point[],
-  side: 0 | 1 | undefined,
+  points: readonly Point[],
+  pointer: Point,
+  { axis, index }: { axis: "x" | "y"; index: 0 | 1 },
   { toX, toY, fromXY }: DrawingTransformProjection,
   barSpacing = 1,
 ): Point[] | null {
-  const from = projectPoints(before.slice(0, 2), toX, toY);
-  const to = projectPoints(after.slice(0, 2), toX, toY);
-  const [a, b] = from;
-  const [c, d] = to;
-  if (!a || !b || !c || !d) return null;
-  const size = { x: Math.abs(b.x - a.x), y: Math.abs(b.y - a.y) };
-  /** The y or x of a point, moved away from the other one. */
-  const pushed = (axis: "x" | "y", index: number, by: number) => {
-    const [own, other] = index ? [b, a] : [a, b];
-    return own[axis] + (Math.sign(own[axis] - other[axis]) || (index ? 1 : -1)) * Math.max(by, -size[axis] / 2);
-  };
-  const next = after.map((point) => ({ ...point }));
-  for (const index of [0, 1] as const) {
-    if (side === undefined) {
-      const level = fromXY(from[index]!.x, pushed("y", index, (Math.abs(d.x - c.x) - size.x) / 2));
-      if (level) next[index].price = level.price;
-      continue;
+  const [a, b, at] = projectPoints([points[0], points[1], pointer], toX, toY);
+  if (!a || !b || !at) return null;
+  const now = [a, b] as const;
+  /** Which way a point goes when the box grows. */
+  const outward = (own: 0 | 1, along: "x" | "y") =>
+    Math.sign(now[own][along] - now[1 - own][along]) || (own ? -1 : 1);
+  const moved = at[axis] - now[index][axis];
+  const next = points.map((point) => ({ ...point }));
+  if (axis === "x") {
+    next[index].time = pointer.time;
+    const by = (moved * outward(index, "x")) / 2;
+    for (const own of [0, 1] as const) {
+      const level = fromXY(now[own].x, now[own].y + outward(own, "y") * by);
+      if (level) next[own].price = level.price;
     }
-    const reach = Math.trunc((Math.abs(d.y - c.y) - size.y) / barSpacing) * barSpacing;
-    const bar = fromXY(pushed("x", index, reach), from[index]!.y, true);
-    if (bar) next[index].time = bar.time;
-    const level = index === side && fromXY(from[index]!.x, pushed("y", index, reach));
-    if (level) next[index].price = level.price;
+    return next;
+  }
+  const step = Math.trunc(moved / barSpacing) * barSpacing;
+  const side = fromXY(now[index].x, now[index].y + step);
+  if (side) next[index].price = side.price;
+  for (const own of [0, 1] as const) {
+    const bar = fromXY(now[own].x + outward(own, "x") * step * outward(index, "y"), now[own].y, true);
+    if (bar) next[own].time = bar.time;
   }
   return next;
 }

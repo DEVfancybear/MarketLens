@@ -12,6 +12,40 @@ export interface FloatingSurfaceLayout extends FloatingPoint {
   maxWidth: number;
 }
 
+export type AnchorSide = "bottom" | "right" | "centre";
+
+function anchorAt(element: HTMLElement | null, side: AnchorSide, gap: number): FloatingPoint {
+  const bounds = element?.getBoundingClientRect();
+  if (!bounds) return { x: 8, y: 8 };
+  if (side === "right") return { x: bounds.right + 6, y: bounds.top };
+  if (side === "centre") return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  return { x: bounds.left, y: bounds.bottom + gap };
+}
+
+/** Where a surface opens beside its button; follows the button when the page scrolls or changes size. */
+export function useElementAnchor(element: HTMLElement | null, side: AnchorSide, gap = 0): FloatingPoint {
+  const [anchor, setAnchor] = useState(() => anchorAt(element, side, gap));
+  useLayoutEffect(() => {
+    if (!element) return;
+    const update = () =>
+      setAnchor((current) => {
+        const next = anchorAt(element, side, gap);
+        return current.x === next.x && current.y === next.y ? current : next;
+      });
+    update();
+    const visualViewport = window.visualViewport;
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    visualViewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+      visualViewport?.removeEventListener("scroll", update);
+    };
+  }, [element, side, gap]);
+  return anchor;
+}
+
 /** Shared viewport clamping for context menus and cursor-anchored popups. */
 export function useFloatingSurface(
   anchor: FloatingPoint,

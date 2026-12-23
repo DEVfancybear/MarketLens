@@ -4,14 +4,13 @@ import {
   Fragment,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useFloatingSurface } from "@/hooks/useFloatingSurface";
+import { useElementAnchor, useFloatingSurface } from "@/hooks/useFloatingSurface";
 import type { LineStyle } from "@/types/drawing";
 import { cn } from "@/utils/cn";
 import {
@@ -101,20 +100,6 @@ function removeCustomColor(color: string): string[] {
   return next;
 }
 
-/** TradingView opens the picker flush under a dialog colour button and 2px
- *  under a floating-toolbar button, left edges aligned. */
-function pickerAnchor(
-  element: HTMLElement | null,
-  side: "bottom" | "right",
-  gap: number,
-) {
-  const bounds = element?.getBoundingClientRect();
-  if (!bounds) return { x: 8, y: 8 };
-  return side === "right"
-    ? { x: bounds.right + 6, y: bounds.top }
-    : { x: bounds.left, y: bounds.bottom + gap };
-}
-
 export function ColorPickerPopover({
   value,
   opacity,
@@ -135,14 +120,12 @@ export function ColorPickerPopover({
       ? document.activeElement
       : null,
   );
-  const gap = dataDrawingToolbarPopover ? 2 : 0;
+  // TradingView opens it flush under a dialog's colour button and 2px under a
+  // floating toolbar's, left edges aligned.
+  const buttonAnchor = useElementAnchor(anchorElement, side, dataDrawingToolbarPopover ? 2 : 0);
   // Floating toolbar and context-menu pickers use TradingView's glass card;
   // pickers opened from a dialog are solid.
   const glass = dataDrawingToolbarPopover || anchorPoint != null;
-  const [anchor, setAnchor] = useState(() =>
-    anchorPoint ?? pickerAnchor(anchorElement, side, gap),
-  );
-  const fixedAnchor = anchorPoint != null;
   const [view, setView] = useState<"palette" | "custom">("palette");
   const [customColors, setCustomColors] = useState<string[]>([]);
   const normalizedValue = normalizeHexColor(value);
@@ -154,27 +137,9 @@ export function ColorPickerPopover({
   const [draftHsv, setDraftHsv] = useState<HsvColor>(() =>
     hexToHsv(normalizedValue),
   );
-  const { surfaceRef, layout } = useFloatingSurface(anchor, 8);
+  const { surfaceRef, layout } = useFloatingSurface(anchorPoint ?? buttonAnchor);
 
   useEffect(() => setCustomColors(customColorsFromStorage()), []);
-
-  useLayoutEffect(() => {
-    if (fixedAnchor) return;
-    const updateAnchor = () =>
-      setAnchor((current) => {
-        const next = pickerAnchor(anchorElement, side, gap);
-        return current.x === next.x && current.y === next.y ? current : next;
-      });
-    updateAnchor();
-    window.addEventListener("scroll", updateAnchor, true);
-    window.addEventListener("resize", updateAnchor);
-    window.visualViewport?.addEventListener("scroll", updateAnchor);
-    return () => {
-      window.removeEventListener("scroll", updateAnchor, true);
-      window.removeEventListener("resize", updateAnchor);
-      window.visualViewport?.removeEventListener("scroll", updateAnchor);
-    };
-  }, [anchorElement, fixedAnchor, side, gap]);
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: globalThis.PointerEvent) => {

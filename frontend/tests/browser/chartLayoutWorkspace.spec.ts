@@ -280,9 +280,8 @@ test.describe("TradingView-style chart layouts", () => {
 
     const editor = target.locator("[data-inline-text-editor]");
     await expect(editor).toBeVisible();
-    await expect(
-      page.locator("[data-drawing-toolbar][data-chart-popup]"),
-    ).toHaveCount(0);
+    // TradingView shows the toolbar of a new Text while it is typed.
+    await expect(page.locator("[data-drawing-toolbar][data-chart-popup]")).toBeVisible();
     const editorBox = await editor.boundingBox();
     expect(editorBox).not.toBeNull();
     // Drawing time snaps to the nearest bar, so allow half a bar of drift.

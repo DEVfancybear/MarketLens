@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Drawing } from "../../src/types/drawing";
+import type { Drawing, Point } from "../../src/types/drawing";
 import {
   BOX_HANDLES,
   boxSelectionAnchors,
@@ -111,12 +111,21 @@ test("rectangle handles can cross the opposite edge without invalid geometry", (
   );
 });
 
-// Shift on the handles, measured on TradingView's charting library 2026-12-23.
-test("Shift keeps a dragged corner square and grows the box around a dragged side", () => {
-  const box = [{ time: 303, price: -400 }, { time: 483, price: -280 }];
-  const drag = (handle: number, x: number, y: number) =>
-    moveBoxSelectionAnchor(box, handle, { time: x, price: -y }, {
-      constrained: true,
+// Shift on the handles, measured on TradingView's charting library 2026-12-23
+// (bars 6 px apart, a box from 303,400 to 483,280).
+const SHIFT_BOX = [{ time: 303, price: -400 }, { time: 483, price: -280 }];
+/** A drag through these pointer positions; `true` or `false` presses or releases Shift. */
+function shiftDrag(handle: number, moves: readonly (readonly [number, number] | boolean)[]) {
+  let constrained = true;
+  let live: Point[] = SHIFT_BOX;
+  return moves.flatMap((move) => {
+    if (typeof move === "boolean") {
+      constrained = move;
+      return [];
+    }
+    live = moveBoxSelectionAnchor(SHIFT_BOX, handle, { time: move[0], price: -move[1] }, {
+      constrained,
+      live,
       barSpacing: 6,
       projection: {
         toX: (time) => time,
@@ -124,11 +133,43 @@ test("Shift keeps a dragged corner square and grows the box around a dragged sid
         fromXY: (px, y, onBar) => ({ time: onBar ? Math.round((px - 3) / 6) * 6 + 3 : px, price: -y }),
         paneTop: 0,
       },
-    }).map(({ time, price }) => [time, -price]);
+    });
+    return [live.map(({ time, price }) => [time, -price])];
+  });
+}
+
+test("Shift keeps a dragged corner square and grows the box around a dragged side", () => {
   // The longer way decides: 240 across, so 240 up.
-  assert.deepEqual(drag(BOX_HANDLES.TOP_RIGHT, 543, 300), [[303, 400], [543, 160]]);
+  assert.deepEqual(shiftDrag(BOX_HANDLES.TOP_RIGHT, [[543, 300]]), [[[303, 400], [543, 160]]]);
   // Sideways: 60 px wider is 60 px higher, half of it on each side.
-  assert.deepEqual(drag(BOX_HANDLES.RIGHT_CENTER, 543, 999), [[303, 430], [543, 250]]);
+  assert.deepEqual(shiftDrag(BOX_HANDLES.RIGHT_CENTER, [[543, 999]]), [[[303, 430], [543, 250]]]);
   // Up: 60 px higher is 60 px further out at both ends.
-  assert.deepEqual(drag(BOX_HANDLES.TOP_CENTER, 0, 220), [[243, 400], [543, 220]]);
+  assert.deepEqual(shiftDrag(BOX_HANDLES.TOP_CENTER, [[0, 220]]), [[[243, 400], [543, 220]]]);
+  // The side goes in steps of a bar: 10 px are one, 4 px none, 12 px two.
+  assert.deepEqual(shiftDrag(BOX_HANDLES.TOP_CENTER, [[0, 290], [0, 294], [0, 302]]), [
+    [[309, 400], [477, 286]],
+    [[315, 400], [471, 292]],
+    [[321, 400], [465, 298]],
+  ]);
+});
+
+test("Shift on a side goes on from the last move, over the opposite side too", () => {
+  // Each move adds its own part, so a flat box turns over and grows again.
+  assert.deepEqual(
+    shiftDrag(BOX_HANDLES.RIGHT_CENTER, [[387, 0], [363, 0], [339, 0], [303, 0], [279, 0]]),
+    [
+      [[303, 352], [387, 328]],
+      [[303, 340], [363, 340]],
+      [[303, 328], [339, 352]],
+      [[303, 346], [303, 334]],
+      [[303, 358], [279, 322]],
+    ],
+  );
+  // What the box grew with Shift stays when the key is released.
+  assert.deepEqual(shiftDrag(BOX_HANDLES.TOP_CENTER, [false, [0, 340], true, [0, 352], [0, 370], false, [0, 376]]), [
+    [[303, 400], [483, 340]],
+    [[315, 400], [471, 352]],
+    [[333, 400], [453, 370]],
+    [[333, 400], [453, 376]],
+  ]);
 });

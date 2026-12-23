@@ -46,13 +46,13 @@ export function Row({ label, gap, children }: { label: string; gap?: boolean; ch
   </div>;
 }
 
-/** TradingView option row: the checkbox leads and its label follows. */
+/** TradingView option row: the checkbox leads and its label follows; a click on either switches it. */
 export function CheckRow({ label, checked, onChange, disabled, children }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; children?: ReactNode }) {
   return <div className="dialog-field-row">
-    <div className={cn("dialog-field-label", disabled && "opacity-50")}>
+    <label className={cn("dialog-field-label", disabled && "opacity-50")}>
       <CheckBox checked={checked} onChange={onChange} disabled={disabled} label={label} />
       <span>{label}</span>
-    </div>
+    </label>
     {children && <div className="dialog-field-controls">{children}</div>}
   </div>;
 }

@@ -216,9 +216,11 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
       }
       if (index > 1 && options.freeSidePoint) return [points[0], points[1], pointer];
       const ends = points.slice(0, 2).map((point, end) => (end === index ? pointer : point));
-      return points[2]
-        ? [...ends, store(acrossFrom(midpoint(a, b), normal, width), points[2])]
-        : ends;
+      if (!points[2]) return ends;
+      if (!options.freeSidePoint) return [...ends, store(acrossFrom(midpoint(a, b), normal, width), points[2])];
+      // TradingView lays the free point beside the first one, on its bar.
+      const side = acrossFrom(a, normal, -width);
+      return [...ends, projection.fromXY(side.x, side.y, true) ?? points[2]];
     },
     getAnchors,
     boundingBox(d, toX, toY) {

@@ -401,3 +401,15 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   button's own handlers run, so the click sees a closed card.
 - Do: pass `triggerRef`; a press on that button is left to its click.
 - Where: `ChartPopupSurface.tsx`, `IndicatorLegend.tsx` (`IndicatorErrorStatus`), `pineErrors.spec.ts`. Added: 2026-12-23.
+
+### Hover menus must ignore a finger, and their click must not toggle
+- Symptom: on a phone a drawing's "Visual order" sub-menu closed as soon as it was tapped; with a mouse a click on the row closed what hovering
+  had opened.
+- Cause: a finger enters on touch and leaves when it lifts, so the closing timer ran; the click then toggled a menu that was already open.
+- Do: return early for `pointerType === "touch"` in enter and leave handlers, and let the click only open.
+- Where: `drawing/DrawingActionList.tsx`, `tests/browser/mobileDrawing.spec.ts`. Added: 2026-12-23.
+
+### A button's inline-flex box in a block makes the row half a pixel taller
+- Symptom: rail buttons stood 38.5 px apart instead of 38, which showed only when all of them were compared with TradingView.
+- Cause: an inline-flex child sits on the text baseline of its block; the line box adds what the font needs below it.
+- Do: make the wrapper `flex`. Where: `toolbar/DrawingToolbar.tsx`. Added: 2026-12-23.

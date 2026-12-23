@@ -40,6 +40,8 @@ export class TransformSession {
   readonly mode: TransformMode;
   readonly primaryOriginal: Point[];
   private readonly originals = new Map<string, Point[]>();
+  /** The points the last sample gave. */
+  private live: Point[];
   private readonly adapterContext?: DrawingAdapterInteractionContext;
   private readonly otherPanes?: TransformSessionOptions["otherPanes"];
   /** Drag start on each other pane's scale (null: that pane is not shown). */
@@ -53,6 +55,7 @@ export class TransformSession {
     this.mode = options.mode;
     this.adapterContext = options.adapterContext;
     this.primaryOriginal = clonePoints(options.drawing.points);
+    this.live = this.primaryOriginal;
     for (const drawing of options.selectedDrawings ?? []) {
       this.originals.set(drawing.id, clonePoints(drawing.points));
     }
@@ -107,7 +110,7 @@ export class TransformSession {
             this.primaryOriginal,
             this.anchorIndex,
             pointer,
-            constrained ? { ...this.adapterContext, constrained } : this.adapterContext,
+            { ...this.adapterContext, constrained, live: this.live, dragStart: this.dragStart },
           )
         : defaultMoveAnchor(this.primaryOriginal, this.anchorIndex, pointer)
       : adapter
@@ -123,6 +126,7 @@ export class TransformSession {
             this.dragStart,
             this.adapterContext,
           );
+    this.live = points;
     return new Map([[this.drawingId, points]]);
   }
 }

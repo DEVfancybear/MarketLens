@@ -421,7 +421,8 @@ range, size, and a price scale that moved by itself (`chart/priceScaleEvents.ts`
 `types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
 `ChannelTools`, `PitchforkTools`, `LabeledPatternTools` over the `PATTERN_SPECS` table of
-`patternGeometry.ts`, `axisShape.ts` for Ellipse, Arc and Rotated rectangle, `openCurve.ts` for Curve and Double curve) and read effective values through
+`patternGeometry.ts`, `axisShape.ts` for Ellipse, Arc and Rotated rectangle, `openCurve.ts` for Curve and Double curve, `IconTools.ts` for Emoji, Sticker and Icon with
+the pictures of `types/emojiCatalog.ts`) and read effective values through
 `resolveDrawingProperty`. Tools that are an indicator on anchors (Anchored VWAP, volume profiles; manifest `study`) keep their
 options in `drawing.study` and take defaults, limits and dialog rows from `types/studyTools.ts`. They and Regression trend read
 the chart's bars through `data/drawingBars.ts`: `CanvasRenderer` binds bars to the time projector, because one drawing can be on

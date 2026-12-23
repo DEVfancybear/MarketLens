@@ -1,22 +1,22 @@
 "use client";
 import { Fragment, memo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { Plus, X } from "@/components/ui/icons";
 import {
-  Lock,
-  Unlock,
-  Anchor,
-  Trash2,
-  Pencil,
-  PaintBucket,
-  Type,
-  Settings,
-  LayoutTemplate,
-  MoreHorizontal,
-  AlarmClockPlus,
-  LimitOrderPlus,
-  Plus,
-  X,
-} from "@/components/ui/icons";
+  AddAlertIcon,
+  AnchorIcon,
+  ColorTargetIcon,
+  DragDots,
+  FreehandIcon,
+  LimitOrderIcon,
+  MixedWidthIcon,
+  MoreIcon,
+  PadlockIcon,
+  SettingsIcon,
+  TemplatesIcon,
+  type ColorTarget,
+} from "@/components/toolbar/FloatingToolbarIcons";
+import { RemoveIcon } from "@/components/toolbar/RailIcons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   drawingsAtom,
@@ -53,6 +53,7 @@ import {
   buildDrawingBulkPatchChanges,
   type DrawingBulkPatch,
 } from "./drawing/bulk/drawingBulkOperations";
+import { useElementAnchor, useFloatingSurface, type AnchorSide } from "@/hooks/useFloatingSurface";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
@@ -62,12 +63,11 @@ import { shapeBackground } from "./drawing/tools/plugins/shared";
 const STYLES: {
   value: LineStyle;
   label: string;
-  dash: string;
   icon: React.SVGProps<SVGPathElement>;
 }[] = [
-  { value: "solid", label: "Line", dash: "", icon: { stroke: "currentColor", d: "M4 13.5h20" } },
-  { value: "dashed", label: "Dashed line", dash: "6 4", icon: { fill: "currentColor", d: "M4 13h5v1H4v-1zM12 13h5v1h-5v-1zM20 13h5v1h-5v-1z" } },
-  { value: "dotted", label: "Dotted line", dash: "2 4", icon: { fill: "currentColor", d: "M3 13h2v2H3v-2Zm5 0h2v2H8v-2Zm7 0h-2v2h2v-2Zm3 0h2v2h-2v-2Zm7 0h-2v2h2v-2Z" } },
+  { value: "solid", label: "Line", icon: { stroke: "currentColor", d: "M4 13.5h20" } },
+  { value: "dashed", label: "Dashed line", icon: { fill: "currentColor", d: "M4 13h5v1H4v-1zM12 13h5v1h-5v-1zM20 13h5v1h-5v-1z" } },
+  { value: "dotted", label: "Dotted line", icon: { fill: "currentColor", d: "M3 13h2v2H3v-2Zm5 0h2v2H8v-2Zm7 0h-2v2h2v-2Zm3 0h2v2h-2v-2Zm7 0h-2v2h2v-2Z" } },
 ];
 
 type Menu =
@@ -201,6 +201,8 @@ function DrawingSettingsToolbarView({
   const sharedColor = commonValue(actionTargets.map(toolbarStrokeColor));
   const lineWidth = toolbarStrokeWidth(drawing);
   const lineStyle = toolbarStrokeStyle(drawing);
+  // Highlighter: a squiggle and bare numbers, its widths are too wide for a sample.
+  const freehandWidth = settings.presetLineWidths;
   const fillColors = fillTargets.map((item) => item.fillColor);
   const sharedFillColor = commonValue(fillColors);
   const mixedFillColors = fillColors.some((value) =>
@@ -236,18 +238,14 @@ function DrawingSettingsToolbarView({
 
   return (
     <>
+      <div className="drawing-toolbar-anchor">
       <ChartPopupSurface
         dragLabel="Move drawing toolbar"
         handleClassName="drawing-toolbar-drag-handle"
+        handleIcon={<DragDots />}
         data-drawing-toolbar
         data-popover-open={menu !== null || undefined}
-        className="tv-floating-toolbar absolute z-20 flex h-[38px] items-center shadow-none outline-1 -outline-offset-1 outline-terminal-border-strong"
-        style={{
-          left: "50%",
-          top: 8,
-          transform: "translateX(-50%)",
-          pointerEvents: "auto",
-        }}
+        className="tv-floating-toolbar drawing-toolbar relative z-20 flex h-[38px] items-center"
         onPointerDown={(event) => event.stopPropagation()}
       >
       {!multipleSelected && (
@@ -256,11 +254,10 @@ function DrawingSettingsToolbarView({
       <span className="relative flex">
       <ToolbarButton
         label="Templates"
-        active={menu === "templates"}
         expanded={menu === "templates"}
         onClick={() => setMenu(menu === "templates" ? null : "templates")}
       >
-        <LayoutTemplate size={15} />
+        <TemplatesIcon />
       </ToolbarButton>
       {menu === "templates" && (
         <Popover>
@@ -338,20 +335,14 @@ function DrawingSettingsToolbarView({
         const value = resolveDrawingProperty(drawing, item.field);
         return (
           <Fragment key={item.field}>
-            <ToolbarButton
+            <ColorButton
               label={item.label}
-              active={menu === key}
+              target={item.icon}
+              color={value ?? "transparent"}
+              opacity={item.opacity ? resolveDrawingProperty(drawing, "opacity") : undefined}
               expanded={menu === key}
               onClick={() => setMenu(menu === key ? null : key)}
-            >
-              <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
-                {item.icon === "text" ? "T" : item.icon === "line" ? <Pencil size={15} /> : <PaintBucket size={15} />}
-                <span
-                  className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
-                  style={{ background: value ?? "transparent" }}
-                />
-              </span>
-            </ToolbarButton>
+            />
             {menu === key && (
               <ColorPickerPopover
                 value={value}
@@ -366,23 +357,14 @@ function DrawingSettingsToolbarView({
         );
       })}
       {!toolbarColors && (
-      <ToolbarButton
+      <ColorButton
         label={multipleSelected ? "Selected drawing color" : isTextTool ? "Text color" : "Line tool colors"}
-        active={menu === "color"}
+        target={isTextTool ? "text" : "line"}
+        color={sharedColor}
+        opacity={strokeOpacity ? resolveDrawingProperty(drawing, "opacity") : undefined}
         expanded={menu === "color"}
         onClick={() => setMenu(menu === "color" ? null : "color")}
-      >
-        <span className="relative flex h-4 w-4 items-center justify-center">
-          {isTextTool ? <Type size={15} /> : <Pencil size={15} />}
-          <span
-            className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
-            style={{
-              background: sharedColor
-                ?? "linear-gradient(90deg, #2962ff 0 50%, #ab47bc 50%)",
-            }}
-          />
-        </span>
-      </ToolbarButton>
+      />
       )}
       {menu === "color" && (
         <ColorPickerPopover
@@ -400,16 +382,13 @@ function DrawingSettingsToolbarView({
         <span className="relative flex">
           <ToolbarButton
             label="Font size"
-            active={menu === "fontSize"}
             expanded={menu === "fontSize"}
             onClick={() => setMenu(menu === "fontSize" ? null : "fontSize")}
           >
-            <span className="text-[12px] tabular-nums text-ink">
-              {resolveDrawingProperty(drawing, "fontSize") ?? 14}
-            </span>
+            {resolveDrawingProperty(drawing, "fontSize") ?? 14}
           </ToolbarButton>
           {menu === "fontSize" && (
-            <Popover className="tv-menu tv-menu-glass tv-line-menu tv-size-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
+            <Popover className="tv-menu-glass tv-line-menu tv-size-menu">
               {DRAWING_FONT_SIZES.map((s) => (
                 <button
                   key={s}
@@ -433,24 +412,14 @@ function DrawingSettingsToolbarView({
       {/* Fill colour (shapes only) */}
       {showFill && (
         <>
-          <ToolbarButton
+          <ColorButton
             label="Line tool backgrounds"
-            active={menu === "fill"}
+            target="fill"
+            color={mixedFillColors ? undefined : sharedFillColor ?? "transparent"}
+            opacity={sharedFillOpacity}
             expanded={menu === "fill"}
             onClick={() => setMenu(menu === "fill" ? null : "fill")}
-          >
-            <span className="relative flex h-4 w-4 items-center justify-center">
-              <PaintBucket size={15} />
-              <span
-                className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
-                style={{
-                  background: mixedFillColors
-                    ? "linear-gradient(90deg, #2962ff 0 50%, #ab47bc 50%)"
-                    : sharedFillColor ?? "transparent",
-                }}
-              />
-            </span>
-          </ToolbarButton>
+          />
           {menu === "fill" && (
             <ColorPickerPopover
               value={sharedFillColor}
@@ -466,20 +435,13 @@ function DrawingSettingsToolbarView({
 
       {showTextColor && (
         <>
-          <ToolbarButton
+          <ColorButton
             label="Line tool text colors"
-            active={menu === "text-color"}
+            target="text"
+            color={drawing.textColor ?? drawing.color}
             expanded={menu === "text-color"}
             onClick={() => setMenu(menu === "text-color" ? null : "text-color")}
-          >
-            <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
-              T
-              <span
-                className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
-                style={{ background: drawing.textColor ?? drawing.color }}
-              />
-            </span>
-          </ToolbarButton>
+          />
           {menu === "text-color" && (
             <ColorPickerPopover
               value={drawing.textColor ?? drawing.color}
@@ -499,38 +461,18 @@ function DrawingSettingsToolbarView({
           <span className="relative flex">
             <ToolbarButton
               label="Line tool width"
-              active={menu === "width"}
               expanded={menu === "width"}
               onClick={() => setMenu(menu === "width" ? null : "width")}
             >
-              <span className="flex items-center gap-1.5 text-[11px] text-ink">
-                {lineWidth === undefined ? (
-                  // Lines of different widths.
-                  <svg width="28" height="28" fill="currentColor" aria-hidden="true">
-                    {[3, 2, 1].map((height, index) => (
-                      <rect key={height} x="5" y={[7, 14, 20][index]} width="18" height={height} rx={height / 2} />
-                    ))}
-                  </svg>
-                ) : (
-                  <>
-                    <svg width="20" height="12" className="text-ink">
-                      <line
-                        x1="1"
-                        y1="6"
-                        x2="19"
-                        y2="6"
-                        stroke="currentColor"
-                        strokeWidth={Math.min(lineWidth, 6)}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    {lineWidth}px
-                  </>
-                )}
-              </span>
+              {lineWidth === undefined ? <MixedWidthIcon /> : (
+                <span className={cn("flex items-center", freehandWidth ? "gap-0.5 pr-3 pl-[5px]" : "gap-[7px] pr-[11px] pl-2.5")}>
+                  {freehandWidth ? <FreehandIcon /> : <WidthSample width={lineWidth} />}
+                  {lineWidth}px
+                </span>
+              )}
             </ToolbarButton>
             {menu === "width" && (
-              <Popover className="tv-menu tv-menu-glass tv-line-menu tv-width-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
+              <Popover className={cn("tv-menu-glass tv-line-menu", freehandWidth ? "tv-size-menu tv-freehand-menu" : "tv-width-menu")}>
                 {settings.lineWidths.map((w) => (
                   <button
                     key={w}
@@ -543,11 +485,7 @@ function DrawingSettingsToolbarView({
                     }}
                     className="tv-menu-item"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="tv-width-sample"
-                      style={{ height: Math.min(w, 8), borderRadius: Math.min(w, 8) / 2 }}
-                    />
+                    {!freehandWidth && <WidthSample width={w} />}
                     <span>{w}px</span>
                   </button>
                 ))}
@@ -561,27 +499,13 @@ function DrawingSettingsToolbarView({
           <span className="relative flex">
             <ToolbarButton
               label="Style"
-              active={menu === "style"}
               expanded={menu === "style"}
               onClick={() => setMenu(menu === "style" ? null : "style")}
             >
-              <svg width="22" height="10" className="text-ink">
-                <line
-                  x1="1"
-                  y1="5"
-                  x2="21"
-                  y2="5"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeDasharray={
-                    STYLES.find((s) => s.value === lineStyle)
-                      ?.dash || undefined
-                  }
-                />
-              </svg>
+              <LineStyleIcon style={lineStyle} />
             </ToolbarButton>
             {menu === "style" && (
-              <Popover className="tv-menu tv-menu-glass tv-line-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
+              <Popover className="tv-menu-glass tv-line-menu">
                 {STYLES.map((s) => (
                   <button
                     key={s.value}
@@ -594,11 +518,7 @@ function DrawingSettingsToolbarView({
                     }}
                     className="tv-menu-item"
                   >
-                    <span className="tv-menu-icon" aria-hidden="true">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
-                        <path {...s.icon} />
-                      </svg>
-                    </span>
+                    <span className="tv-menu-icon" aria-hidden="true"><LineStyleIcon style={s.value} /></span>
                     <span className="tv-menu-label">{s.label}</span>
                   </button>
                 ))}
@@ -620,7 +540,7 @@ function DrawingSettingsToolbarView({
             if (prefillOrderFromPosition(drawing.id) && !mobileToolbar) setDesktopWorkspace("trade");
           }}
         >
-          <LimitOrderPlus size={18} strokeWidth={1.5} />
+          <LimitOrderIcon />
         </ToolbarButton>
       )}
       {/* Settings — opens the object's full settings dialog (every tool). */}
@@ -628,12 +548,12 @@ function DrawingSettingsToolbarView({
         label="Settings"
         onClick={() => setEditingDrawing(drawing.id)}
       >
-        <Settings size={18} strokeWidth={1.5} />
+        <SettingsIcon />
       </ToolbarButton>
       {/* TradingView puts "Add alert" between Settings and Lock for tools with alert targets. */}
       {alertAvailable && (
         <ToolbarButton label="Add Alert" onClick={() => setDrawingAlert(drawing.id)}>
-          <AlarmClockPlus size={18} strokeWidth={1.5} />
+          <AddAlertIcon />
         </ToolbarButton>
       )}
 
@@ -642,28 +562,27 @@ function DrawingSettingsToolbarView({
       {/* Lock */}
       <ToolbarButton
         label={allLocked ? multipleSelected ? "Unlock selected" : "Unlock" : multipleSelected ? "Lock selected" : "Lock"}
-        active={allLocked}
+        pressed={allLocked}
         onClick={() => bulk.toggleLock(actionScope)}
       >
-        {allLocked ? <Unlock size={15} /> : <Lock size={15} />}
+        <PadlockIcon locked={allLocked} />
       </ToolbarButton>
       {/* TradingView Text: pin the drawing to its screen position. */}
       {!multipleSelected && onToggleScreenAnchor && getDrawingToolManifestEntry(drawing.tool).screenAnchorable && (
         <ToolbarButton
           label="Anchor drawing"
-          active={drawing.anchored === true}
+          pressed={drawing.anchored === true}
           onClick={() => onToggleScreenAnchor(drawing)}
         >
-          <Anchor size={15} />
+          <AnchorIcon />
         </ToolbarButton>
       )}
       {/* Delete */}
       <ToolbarButton
         label={multipleSelected ? "Delete selected" : "Remove"}
-        danger
         onClick={() => bulk.remove(actionScope)}
       >
-        <Trash2 size={15} />
+        <RemoveIcon />
       </ToolbarButton>
 
       {/* More — overflow menu (same actions as right-click) */}
@@ -671,21 +590,21 @@ function DrawingSettingsToolbarView({
         <span className="relative flex">
           <ToolbarButton
             label="More"
-            active={menu === "more"}
             expanded={menu === "more"}
             onClick={() => setMenu(menu === "more" ? null : "more")}
           >
-            <MoreHorizontal size={15} />
+            <MoreIcon />
           </ToolbarButton>
           {menu === "more" && (
             // TradingView opens it from the button's centre (2026-12-22).
-            <Popover className="tv-menu mobile-popover absolute left-1/2 top-1/2 z-30 min-w-[180px]">
+            <Popover side="centre" className="tv-action-menu">
               <DrawingActionList items={moreItems} />
             </Popover>
           )}
         </span>
       )}
       </ChartPopupSurface>
+      </div>
       <SaveDrawingTemplateDialog
         open={templateDialogOpen}
         templates={familyTemplates}
@@ -700,64 +619,128 @@ function DrawingSettingsToolbarView({
 // Small presentational helpers (kept local to this toolbar)
 // ---------------------------------------------------------------------------
 
+/** One button: its look per state is in globals.css (`.drawing-toolbar-button`). */
 function ToolbarButton({
   children,
   label,
-  active,
   expanded,
-  danger,
+  pressed,
   onClick,
 }: {
   children: React.ReactNode;
   label: string;
-  active?: boolean;
   /** Set on buttons that open a toolbar menu. */
   expanded?: boolean;
-  danger?: boolean;
+  /** Set on buttons that switch something on and off. */
+  pressed?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
+      type="button"
       title={label}
       aria-label={label}
       aria-expanded={expanded}
+      aria-pressed={pressed}
       onClick={onClick}
-      className={cn(
-        "flex h-[38px] min-w-[38px] items-center justify-center px-2 text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink",
-        active && "bg-(--menu-hover) text-ink",
-        danger && "hover:text-bear",
-      )}
+      className="drawing-toolbar-button"
     >
       {children}
     </button>
   );
 }
 
-/** A menu 2px under the left edge of its button; the button and the menu share a `relative` box. */
-function Popover({
-  children,
-  className = "tv-menu mobile-popover absolute left-0 top-full z-30 mt-[2px] min-w-[180px]",
+/** Colour button: what it colours over a bar of the colour; a rainbow stands for several colours. */
+function ColorButton({
+  target,
+  color,
+  opacity = 1,
+  ...button
 }: {
-  children: React.ReactNode;
-  className?: string;
+  label: string;
+  target: ColorTarget;
+  /** Undefined: the drawings, or the lines of one, differ. */
+  color?: string;
+  opacity?: number;
+  expanded: boolean;
+  onClick: () => void;
 }) {
+  return (
+    <ToolbarButton {...button}>
+      <ColorTargetIcon target={target} />
+      <span className="drawing-toolbar-color tv-opacity-checker" data-mixed={color === undefined || undefined}>
+        <span style={{ background: color, opacity }} />
+      </span>
+    </ToolbarButton>
+  );
+}
+
+/** An 18px sample of a line width. */
+function WidthSample({ width }: { width: number }) {
+  const height = Math.min(width, 8);
+  return <span aria-hidden="true" className="tv-width-sample" style={{ height, borderRadius: height / 2 }} />;
+}
+
+function LineStyleIcon({ style }: { style: LineStyle | undefined }) {
+  const { icon } = STYLES.find((item) => item.value === style) ?? STYLES[0];
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+      <path {...icon} />
+    </svg>
+  );
+}
+
+interface PopoverProps {
+  children: React.ReactNode;
+  /** From where on its button the menu opens. */
+  side?: AnchorSide;
+  className?: string;
+}
+
+/**
+ * A menu of the toolbar, 2px under the left edge of its button. It lies over
+ * the whole page: inside the chart the edge of the chart would push it away
+ * from the button and the price labels would cover it.
+ */
+function Popover({ children, side = "bottom", className = "min-w-[180px]" }: PopoverProps) {
   const mobile = useTerminalPlatform() === "mobile";
-  const surface = (
-    <ChartPopupSurface
-      dragLabel="Move drawing options"
-      showDragHandle={mobile}
+  const [button, setButton] = useState<HTMLElement | null>(null);
+  if (mobile) {
+    return createPortal(
+      <ChartPopupSurface
+        dragLabel="Move drawing options"
+        data-drawing-toolbar-popover
+        className={cn("tv-menu mobile-popover", className)}
+      >
+        {children}
+      </ChartPopupSurface>,
+      document.body,
+    );
+  }
+  return (
+    <>
+      {/* The menu's button is what this mark stands beside. */}
+      <span hidden ref={(mark) => { if (mark) setButton(mark.parentElement); }} />
+      {button && <PagePopover button={button} side={side} className={className}>{children}</PagePopover>}
+    </>
+  );
+}
+
+/** TradingView keeps these menus inside the window, up to its very edge (2026-12-23). */
+function PagePopover({ button, children, side = "bottom", className }: PopoverProps & { button: HTMLElement }) {
+  const { surfaceRef, layout } = useFloatingSurface(useElementAnchor(button, side, 2), 0);
+  return createPortal(
+    <div
+      ref={surfaceRef}
+      data-chart-ui
       data-drawing-toolbar-popover
-      className={className}
+      className={cn("tv-menu fixed z-120", className)}
+      style={{ left: layout.x, top: layout.y }}
     >
       {children}
-    </ChartPopupSurface>
+    </div>,
+    document.body,
   );
-  // Mobile popovers use fixed viewport positioning. Portalling them prevents
-  // the translated drawing toolbar from becoming their fixed containing block,
-  // which otherwise pulls the palette back over the toolbar itself.
-  return mobile && typeof document !== "undefined"
-    ? createPortal(surface, document.body)
-    : surface;
 }
 
 /** "Background" on: shapes use their fill colour, line tools the checkbox alone. */

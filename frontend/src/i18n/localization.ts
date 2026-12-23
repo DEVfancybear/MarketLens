@@ -1180,6 +1180,8 @@ export const VI_DRAWING_TOOL_NAMES: Record<DrawingTool, string> = {
   fibExtension: "Fibonacci mở rộng theo xu hướng",
   text: "Văn bản",
   emoji: "Biểu tượng cảm xúc",
+  sticker: "Nhãn dán",
+  icon: "Biểu tượng",
   long: "Vị thế mua",
   short: "Vị thế bán",
   brush: "Cọ",

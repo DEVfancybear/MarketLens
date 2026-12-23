@@ -142,6 +142,13 @@ skips the rest. Check both after a change:
   `chartBaseContext`), not in a component.
 - Where: `PriceChart.tsx`, `DrawingLayer.tsx`, `ChartContext.tsx`. Added: 2026-12-17.
 
+### Compute a long list in a hook when the component also reads it for something that changes often
+- Symptom: every group of the emoji picker (1,700 buttons) rendered again when the scroll reached the next group.
+- Cause: `sections.find(…)` with the scroll position ran in the component that built `sections`. The compiler takes a callback on an array for
+  a possible change of its items, so building and searching became one memo that depends on the scroll position.
+- Do: build the list in a hook (`usePickerSections`): what a hook returns is frozen, and the elements made from it stay the same.
+- Where: `toolbar/EmojiPickerPopover.tsx`. Added: 2026-12-23.
+
 ### Patterns the compiler cannot lower (it skips the whole component)
 - `try { } finally { }`, `throw` inside `try`, and `?.` / `&&` / `||` / `??` / ternaries inside
   `try`: move the body to a module function or use `withFinally` (`utils/async.ts`); compute
@@ -156,6 +163,7 @@ skips the rest. Check both after a change:
   `useEffectEvent`. Measure DOM in a layout effect into state (`ToolbarFlyoutMenu`).
 - An object returned by a hook that holds a `...Ref` property is treated as a ref: destructure
   it (`const { dialogRef, dialogStyle } = useDraggableDialog()`).
+- A JSX element as the default of a prop (`{ icon = <GripVertical /> }`, Rust port, 2026-12-23): write `icon ?? <GripVertical />` in the body.
 - An `eslint-disable` of any `react-hooks/*` rule. "Run on id change" effects become
   `const load = useEffectEvent(...)` + `useEffect(() => load(), [id])`; subscribe-once listener
   setups become `const attach = useEffectEvent(() => {...; return cleanup})` +

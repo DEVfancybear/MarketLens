@@ -56,6 +56,10 @@ export interface DrawingAdapterInteractionContext {
   projection?: DrawingTransformProjection;
   /** The drawing as it was when the drag began. */
   drawing?: Drawing;
+  /** Its points after the last move of this drag, for a tool that goes on from there. */
+  live?: readonly Point[];
+  /** Where the pointer took hold. */
+  dragStart?: Point;
   /** Shift is held: the tools that keep a shape then read it here. */
   constrained?: boolean;
 }

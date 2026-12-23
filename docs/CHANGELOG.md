@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Text, Emoji, Sticker and Icon like TradingView (2026-12-23)
+
+- Text: TradingView's box and wrap, a side handle for the width, typing on the chart with the toolbar open, one undo step; an empty one goes.
+- Emoji, Sticker and Icon are three tools with corners that scale and turn; the picker has TradingView's layout and list, on phones too.
+- Shift on Rectangle sides, the third point of Rotated rectangle and Highlighter's toolbar follow TradingView. The words of a checkbox row
+  switch it in every drawing dialog. Menus of a drawing's toolbar stay at their button and inside the window; sub-menus work on phones. Rail buttons 38 px apart, new icons for Text, Image and Icons.
+- Files: `chart/drawing/tools/plugins/{TextTool,IconTools,attachedText,axisShape,axisLabels,shared}.ts` (`EmojiTool.ts` renamed),
+  `chart/drawing/tools/{ToolRegistry,boxSelectionHandles}.ts`, `chart/drawing/interaction/{DrawingInteractionManager,SelectionSession,TextEditSession,
+  TransformSession,drawingCursor,pointerProjection}.ts`, `HitTestEngine.ts`, `CanvasRenderer.ts`, `TextBoxEditor.tsx`, `DrawingLayer.tsx`,
+  `drawingCodec.ts`, `drawingToolPreferences.ts`, `{DrawingSettingsFields,StudyFields,DrawingActionList}.tsx`, `DrawingSettingsToolbar.tsx`, `useFloatingSurface.ts`,
+  `toolbar/{EmojiPickerPopover,PickerIcons,FloatingToolbarIcons,DrawingToolbar,RailIcons}.tsx`, `MobileDrawingPalette.tsx`,
+  `types/{emojiCatalog,emojiList,drawingToolManifest,drawing}.ts`, tests.
+
 ### Fix - Red CI at a bar boundary, two failed requests in the console (2026-12-23)
 
 - A feed that is off answers with an empty catalog (`disabled`) instead of 404. Needs a backend redeploy.

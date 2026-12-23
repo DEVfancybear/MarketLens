@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Drawing } from "@/types";
 import { ADD_TEXT, layoutTextBlock, textFont, textMargin, type TextPlacement } from "./tools/plugins/attachedText";
-import { layoutTextBox, TEXT_BOX_PADDING } from "./tools/plugins/TextTool";
 import { lineBoxTop, textMeasurer } from "./tools/plugins/textMetrics";
 
 /** Where the textarea stands, in chart-overlay px. */
@@ -16,8 +15,6 @@ export interface TextFramePosition {
   lineHeight: number;
   align: "left" | "center" | "right";
   wrap: boolean;
-  /** The Text tool's own look: a blue box, the caret in the text's colour. */
-  boxed: boolean;
   /** Turned around this point, relative to the frame. */
   turn?: { radians: number; x: number; y: number };
 }
@@ -25,28 +22,11 @@ export interface TextFramePosition {
 /** Room for the caret after the widest line. */
 const CARET_PX = 1;
 
-/** A new Text: the top-left corner of its box is the click point. */
-export function standaloneTextFrame(drawing: Drawing, at: { x: number; y: number }, text: string): TextFramePosition {
-  const box = layoutTextBox({ ...drawing, text: text || ADD_TEXT }, at.x, at.y);
-  return {
-    left: box.x,
-    top: box.y,
-    width: Math.ceil(box.w) + CARET_PX,
-    height: Math.ceil(box.h),
-    padding: TEXT_BOX_PADDING,
-    fontSize: box.fontSize,
-    lineHeight: box.lineHeight,
-    align: "left",
-    wrap: drawing.textWrap === true,
-    boxed: true,
-  };
-}
-
-/** The text of a line or shape: over the place the canvas gives it. */
-export function attachedTextFrame(drawing: Drawing, placement: TextPlacement, text: string): TextFramePosition {
+/** Over the place the canvas gives the text. */
+export function textEditorFrame(drawing: Drawing, placement: TextPlacement, text: string): TextFramePosition {
   const font = textFont(drawing);
   // Whole px, or the browser would round the place of the text once more.
-  const padding = Math.round(textMargin(font.size));
+  const padding = Math.round(placement.margin ?? textMargin(font.size));
   const block = layoutTextBlock(text || ADD_TEXT, font.size, placement, textMeasurer(font));
   const wrap = placement.wrapWidth !== undefined;
   const width = wrap ? placement.wrapWidth! + 2 * padding : Math.ceil(block.width) + CARET_PX;
@@ -65,7 +45,6 @@ export function attachedTextFrame(drawing: Drawing, placement: TextPlacement, te
     lineHeight: font.size,
     align: first.align,
     wrap,
-    boxed: false,
     ...(placement.angle
       ? { turn: { radians: placement.angle, x: placement.x - left, y: placement.y - top } }
       : {}),
@@ -159,7 +138,7 @@ export function TextBoxEditor({
         event.stopPropagation();
       }}
       onBlur={commit}
-      className={`absolute z-100 resize-none appearance-none overflow-hidden border-0 bg-transparent outline-hidden placeholder:text-current ${frame.boxed ? "placeholder:opacity-60" : "placeholder:opacity-50"}`}
+      className="absolute z-100 resize-none appearance-none overflow-hidden border-0 bg-transparent outline-hidden placeholder:text-current placeholder:opacity-50"
       style={{
         left: frame.left,
         top: frame.top,
@@ -172,12 +151,11 @@ export function TextBoxEditor({
         margin: 0,
         border: 0,
         borderRadius: 0,
-        outline: frame.boxed ? "1px solid #2962ff" : "none",
-        outlineOffset: 0,
+        outline: "none",
         background: "transparent",
         boxShadow: "none",
         color,
-        caretColor: frame.boxed ? color : "var(--text)",
+        caretColor: "var(--text)",
         fontFamily: "var(--font-sans)",
         fontSize: frame.fontSize,
         lineHeight: `${frame.lineHeight}px`,

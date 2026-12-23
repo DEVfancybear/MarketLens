@@ -66,11 +66,13 @@ import {
 import { useCommandHistory } from "./drawing/history/useCommandHistory";
 import {
   CreateDrawingCommand,
+  DeleteDrawingCommand,
   PropertyChangeCommand,
 } from "./drawing/history/CommandManager";
 import { TextEditor } from "./drawing/TextEditor";
-import { attachedTextFrame, standaloneTextFrame, TextBoxEditor } from "./drawing/TextBoxEditor";
+import { textEditorFrame, TextBoxEditor } from "./drawing/TextBoxEditor";
 import { ownText, type TextPlacement } from "./drawing/tools/plugins/attachedText";
+import { layoutTextBox } from "./drawing/tools/plugins/TextTool";
 import { ImageUploadDialog } from "./drawing/image/ImageUploadDialog";
 import {
   ImageFileRejected,
@@ -174,6 +176,12 @@ function drawingLayerState<
       candles: values.marketContext.candles,
     },
   };
+}
+
+/** A tool placed by a click and written on the chart (Text). */
+function placesText(tool: Drawing["tool"]): boolean {
+  const { overlayExtension, chartText } = getDrawingToolManifestEntry(tool);
+  return overlayExtension === "text-editor" && chartText !== undefined;
 }
 
 const samePlacement = (a: TextPlacement | null, b: TextPlacement | null) =>
@@ -655,8 +663,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   useLayoutEffect(() => {
     textEditSessionRef.current = textEditSession;
   }, [textEditSession]);
+  /** A Text left empty on the chart goes when it is deselected (TradingView). */
+  const emptyTextRef = useRef<{ id: string; isNew: boolean } | null>(null);
   const applyTextEditOutcome = useCallback(
     (outcome: TextEditOutcome) => {
+      if (outcome.kind !== "close") emptyTextRef.current = null;
       if (outcome.kind === "create") {
         removeDrawing(outcome.placeholderId);
         execute(new CreateDrawingCommand(addDrawing, removeDrawing, outcome.drawing));
@@ -669,6 +680,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
             outcome.before,
           ),
         );
+        const tool = stateRef.current.drawings.find(({ id }) => id === outcome.drawingId)?.tool;
+        if (outcome.after.text === "" && tool && placesText(tool)) {
+          emptyTextRef.current = { id: outcome.drawingId, isNew: false };
+        }
       } else if (outcome.kind === "cancel-create") {
         removeDrawing(outcome.placeholderId);
       }
@@ -683,7 +698,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     const session = textEditSessionRef.current;
     if (!session) return null;
     applyTextEditOutcome(session.finish(text));
-    return session.editorKind;
+    return session;
   }, [applyTextEditOutcome]);
   const commitTextEditRef = useRef(commitTextEdit);
   useLayoutEffect(() => {
@@ -699,10 +714,21 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   useEffect(
     () => () => {
       const session = textEditSessionRef.current;
-      if (session?.editorKind === "standalone") removeDrawing(session.drawingId);
+      const unsaved = session?.isNew ? session.drawingId : emptyTextRef.current?.isNew && emptyTextRef.current.id;
+      if (unsaved) removeDrawing(unsaved);
     },
     [removeDrawing],
   );
+  useEffect(() => {
+    const left = emptyTextRef.current;
+    if (!left || textEditSession || selectedDrawingIds.has(left.id)) return;
+    emptyTextRef.current = null;
+    const drawing = stateRef.current.drawings.find(({ id }) => id === left.id);
+    // Deleted meanwhile, or given a text in the settings.
+    if (!drawing || drawing.text?.trim()) return;
+    if (left.isNew) removeDrawing(left.id);
+    else execute(new DeleteDrawingCommand(addDrawing, removeDrawing, drawing));
+  }, [addDrawing, execute, removeDrawing, selectedDrawingIds, textEditSession]);
 
   // The text of a line or shape is edited where the canvas paints it: after
   // each paint the editor moves to the place the paint gave the text.
@@ -715,7 +741,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     const drawing = stateRef.current.drawings.find((candidate) => candidate.id === text.drawingId);
     if (!drawing) return;
     followEditedText(text);
-    setTextEditSession(TextEditSession.attached(drawing, text.level));
+    const left = emptyTextRef.current;
+    setTextEditSession(left?.isNew && left.id === drawing.id
+      ? TextEditSession.placed(drawing)
+      : TextEditSession.attached(drawing, text.level));
   }, [followEditedText]);
 
   // Handle Text tool placement: create an empty drawing and show inline editor.
@@ -741,9 +770,17 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         ...ownerField,
       } as Drawing;
       addDrawing(drawing);
-      setTextEditSession(TextEditSession.standalone(drawing, { x, y }));
+      if (!placesText(tool)) {
+        setTextEditSession(TextEditSession.standalone(drawing, { x, y }));
+        return;
+      }
+      // The first paint is still to come; a phone opens its keyboard only for a
+      // field that has the focus now.
+      editedTextStore.set(layoutTextBox(drawing, x, y).placement ?? null);
+      emptyTextRef.current = { id, isNew: true };
+      setTextEditSession(TextEditSession.placed(drawing));
     },
-    [ctx, addDrawing, drawingToY, drawingToolPreferences.toolDefaults],
+    [ctx, addDrawing, drawingToY, drawingToolPreferences.toolDefaults, editedTextStore],
   );
 
   // TradingView Image: Ok (or Ctrl+V) places the picture at the pane centre at
@@ -859,9 +896,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         event.clientY <= rect.bottom;
       if (!insideCanvas) return;
 
-      // A new Text takes the click that ends it. The text of a line or shape is
-      // kept and the click does what it always does (TradingView, 2026-12-22).
-      if (commitTextEditRef.current() === "standalone") {
+      // A new Text takes the click that ends it. An older text is kept and the
+      // click does what it always does (TradingView, 2026-12-23).
+      if (commitTextEditRef.current()?.isNew) {
         event.preventDefault();
         event.stopImmediatePropagation();
         event.stopPropagation();
@@ -1400,7 +1437,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           drawing={textEditSession.styled}
           initialText={textEditSession.draftText}
           singleLine={textEditSession.level !== undefined}
-          frameOf={(text) => attachedTextFrame(textEditSession.styled, editedTextPlacement, text)}
+          frameOf={(text) => textEditorFrame(textEditSession.styled, editedTextPlacement, text)}
+          // The session holds the draft: a click on the chart ends the edit
+          // before the editor sees it.
           onDraftChangeAction={(text) => {
             setTextEditSession((current) => current?.withDraft(text) ?? null);
           }}
@@ -1409,27 +1448,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           }}
         />
       )}
-      {textEditSession?.editorKind === "standalone" &&
-        textEditSession.screenPoint &&
-        textEditSession.drawing.textOrigin === "top-left" && (
-        <TextBoxEditor
-          key={textEditSession.drawingId}
-          drawing={textEditSession.drawing}
-          initialText={textEditSession.draftText}
-          frameOf={(text) => standaloneTextFrame(textEditSession.drawing, textEditSession.screenPoint!, text)}
-          // The session must hold the draft: a chart click commits through
-          // DrawingLayer (and swallows the event before the editor sees it).
-          onDraftChangeAction={(text) => {
-            setTextEditSession((current) => current?.withDraft(text) ?? null);
-          }}
-          onCommitAction={(text) => {
-            commitTextEdit(text);
-          }}
-        />
-      )}
-      {textEditSession?.editorKind === "standalone" &&
-        textEditSession.screenPoint &&
-        textEditSession.drawing.textOrigin !== "top-left" && (
+      {textEditSession?.editorKind === "standalone" && textEditSession.screenPoint && (
         <TextEditor
           key={textEditSession.drawingId}
           initialText=""

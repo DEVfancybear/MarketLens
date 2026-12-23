@@ -110,6 +110,7 @@ test("only tools flagged readsCandleValues paint differently when bar values cha
   const valueReaders: string[] = [];
   for (const tool of DRAWING_TOOLS) {
     const adapter = getTool(tool)!;
+    render(tool, before); // An emoji is measured the first time it is painted.
     const same = JSON.stringify(render(tool, before)) === JSON.stringify(render(tool, after));
     if (adapter.readsCandleValues) {
       if (!same) valueReaders.push(tool);

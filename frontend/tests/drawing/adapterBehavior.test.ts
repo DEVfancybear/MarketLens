@@ -11,7 +11,7 @@ import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
 import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
 import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
-import "../../src/components/chart/drawing/tools/plugins/EmojiTool";
+import "../../src/components/chart/drawing/tools/plugins/IconTools";
 
 function drawing(tool: Drawing["tool"], points = 4): Drawing {
   return {
@@ -75,24 +75,6 @@ test("brush and highlighter use the continuous stroke contract", () => {
   assert.deepEqual(brush.hitTest(drawing("brush"), 180, 90, projector.toX, projector.toY).map((hit) => hit.target), ["body"]);
 });
 
-test("emoji hit testing and bounds scale with the rendered font size", () => {
-  const emoji = getTool("emoji");
-  assert.ok(emoji);
-  const fixture = {
-    ...drawing("emoji", 1),
-    text: "🙂",
-    fontSize: 60,
-  };
-  const bounds = emoji.boundingBox(fixture, projector.toX, projector.toY);
-  assert.ok(bounds);
-  assert.equal(bounds.w, 72);
-  assert.equal(bounds.h, 78);
-  assert.ok(
-    emoji
-      .hitTest(fixture, 50, 40, projector.toX, projector.toY)
-      .some((hit) => hit.target === "body"),
-  );
-});
 
 test("path remains an open freeform tool with indexed anchors", () => {
   const path = getTool("path");

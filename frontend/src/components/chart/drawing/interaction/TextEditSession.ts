@@ -12,12 +12,14 @@ export type TextEditOutcome =
 export class TextEditSession {
   private constructor(
     readonly drawing: Drawing,
-    /** A Text tool being placed, or the text of a line or shape. */
+    /** Attached: over the text where the canvas paints it. Standalone: a box of its own at the click. */
     readonly editorKind: "standalone" | "attached",
     readonly draftText: string,
     readonly screenPoint?: { x: number; y: number },
     /** Row of the Fibonacci level whose text it is. */
     readonly level?: number,
+    /** Just placed: it gets into the history with its text. */
+    readonly isNew = editorKind === "standalone",
   ) {}
 
   static standalone(
@@ -29,6 +31,11 @@ export class TextEditSession {
 
   static attached(drawing: Drawing, level?: number): TextEditSession {
     return new TextEditSession(drawing, "attached", textOf(drawing, level), undefined, level);
+  }
+
+  /** A Text just placed; without a text it stays until it is deselected. */
+  static placed(drawing: Drawing): TextEditSession {
+    return new TextEditSession(drawing, "attached", "", undefined, undefined, true);
   }
 
   get drawingId(): string {
@@ -58,21 +65,20 @@ export class TextEditSession {
   }
 
   withDraft(draftText: string): TextEditSession {
-    return new TextEditSession(this.drawing, this.editorKind, draftText, this.screenPoint, this.level);
+    return new TextEditSession(this.drawing, this.editorKind, draftText, this.screenPoint, this.level, this.isNew);
   }
 
-  /** Keeps the text; without any, the new Text goes and a line or shape loses its text. */
+  /** Keeps the text; a line or shape can lose it. */
   finish(text = this.draftText): TextEditOutcome {
     const nextText = text.trim();
-    if (this.editorKind === "standalone") {
-      return nextText
-        ? {
-            kind: "create",
-            placeholderId: this.drawing.id,
-            drawing: { ...this.drawing, text: nextText, points: clonePoints(this.drawing.points) },
-          }
-        : { kind: "cancel-create", placeholderId: this.drawing.id };
+    if (this.isNew && nextText) {
+      return {
+        kind: "create",
+        placeholderId: this.drawing.id,
+        drawing: { ...this.drawing, text: nextText, points: clonePoints(this.drawing.points) },
+      };
     }
+    if (this.editorKind === "standalone") return { kind: "cancel-create", placeholderId: this.drawing.id };
     if (nextText === this.initialText) return { kind: "close" };
     return {
       kind: "update",
@@ -83,7 +89,7 @@ export class TextEditSession {
   }
 
   cancel(): TextEditOutcome {
-    return this.editorKind === "standalone"
+    return this.isNew
       ? { kind: "cancel-create", placeholderId: this.drawing.id }
       : { kind: "close" };
   }

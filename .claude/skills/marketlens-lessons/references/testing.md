@@ -523,3 +523,9 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - To run a new backend on real history without MT5: `BINANCE:BTCUSDT`, with the prefix. Without it the runtime finds no feed, adds no warm-up
   bars and says nothing, so a check of the window looks good for the wrong reason (labels end at 900 instead of 5000).
 - Where: `playwright.config.ts`, `history_context.go`. Added: 2026-12-23.
+
+### Take all sample pictures again after each parity round
+- Symptom: a small toolbar change had to be told apart from 60 other changes in the drawing pictures.
+- Cause: `--update-snapshots` writes only pictures over the tolerance (0.5%), and the pictures were older than two earlier rounds.
+- Do: `DRAWING_VISUAL_MATRIX=1` with `--update-snapshots=all`, in halves with ids and an `--output` folder each (35 s), and look at old and new
+  pairs before the commit. Added: 2026-12-23.

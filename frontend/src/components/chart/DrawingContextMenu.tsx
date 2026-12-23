@@ -65,7 +65,7 @@ export function DrawingContextMenu({ state, onClose }: Props) {
       onDismiss={onClose}
       consumeOutsidePointerDown={mobile}
       className={cn(
-        "tv-menu context-menu-pop fixed z-120 min-w-[260px]",
+        "tv-menu tv-action-menu context-menu-pop fixed z-120",
         mobile && "mobile-chart-popup-portal overflow-y-auto",
       )}
       style={{

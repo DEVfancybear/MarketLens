@@ -62,9 +62,9 @@ Last updated: 2026-12-22.
   account does not give one. v20 has no tick history, so alert backfill replays S5 bid/ask
   candles (open, extremes, close); 3m bars are built from M1; no market status (unknown).
 
-- Shapes and Brushes (2026-12-23): with Shift on a Rectangle side handle, 12 px outward give 2 bars where TradingView gives 1, and
-  crossing the opposite side with Shift is not copied. Rotated rectangle keeps its third point elsewhere than TradingView after an
-  end was dragged; the picture is the same. The colour line and the width button of Highlighter's floating toolbar look different.
+- Icons (2026-12-23): the pictures are glyphs of the device's own fonts. TradingView draws Twemoji and Font Awesome, so faces look different, and
+  Windows shows a country flag as two letters. Its stickers are its own artwork; ours are pairs of emoji under the heading "MarketLens".
+  The Icons tab has our own 100 signs under TradingView's headings instead of its 137.
 
 - Drawing click zones (2026-12-22): the labels of Gann levels are not clickable (TradingView: they are).
 

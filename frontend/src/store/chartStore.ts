@@ -1325,8 +1325,8 @@ export const selectEmojiPickerItemAtom = atom(
       ...current,
       toolDefaults: {
         ...current.toolDefaults,
-        emoji: {
-          ...current.toolDefaults.emoji,
+        [selection.kind]: {
+          ...current.toolDefaults[selection.kind],
           text: selection.value,
         },
       },

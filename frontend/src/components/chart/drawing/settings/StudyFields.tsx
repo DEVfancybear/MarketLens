@@ -118,10 +118,10 @@ export function StudyFields({ drawing, kind, tab, patch, pop, setPop }: StudyFie
           <div key={row.label} data-study-row={row.id ?? "stroke"}>
             {row.heading && <SectionTitle>{row.heading}</SectionTitle>}
             <div className={cn("dialog-field-row flex min-h-[34px] items-center gap-3 py-[7px]", row.indent && "pl-7")}>
-              <div className={cn("flex shrink-0 items-center gap-3", row.indent ? "w-[142px]" : "w-[170px]")}>
+              <label className={cn("flex shrink-0 items-center gap-3", row.indent ? "w-[142px]" : "w-[170px]")}>
                 {box && <CheckBox label={row.label} checked={box.checked} onChange={box.onChange} />}
                 <span className="text-[14px] text-ink">{row.label}</span>
-              </div>
+              </label>
               <div className="dialog-field-controls flex flex-1 items-center gap-2">{control(row)}</div>
             </div>
           </div>

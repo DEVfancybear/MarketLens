@@ -1079,9 +1079,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         }
         const thin = !selected && !overlay;
         if (!thin && !grip) return;
-        const handles = collectHandles(g, () => renderDrawing(g, hovered, { ...paneProjector, priceBadges: [] }, true));
-        if (thin) paintHandles(g, handles, 1);
-        if (grip) paintHandleHalo(g, handles, grip);
+        const marks = collectHandles(g, () => renderDrawing(g, hovered, { ...paneProjector, priceBadges: [] }, true));
+        if (thin) paintHandles(g, marks, 1);
+        if (grip) paintHandleHalo(g, marks, grip);
       });
     }
 

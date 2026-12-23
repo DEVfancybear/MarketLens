@@ -85,10 +85,11 @@ async function chooseTool(page: Page, item: DrawingVisualSnapshotCase) {
   // Flyouts are portalled to body. Use the manifest id because hotkeys and the
   // nested favorite action intentionally contribute to the accessible name.
   // The Icons group opens TradingView's emoji picker instead of a tool list:
-  // picking an item arms the emoji tool.
+  // a picture arms the tool of its tab.
   const picker = page.locator("[data-emoji-picker]");
   if (await picker.count()) {
-    await picker.locator("[role=tabpanel] button[aria-pressed]").first().click({ timeout: 12_000 });
+    await picker.locator(`#emoji-picker-tab-${item.id}`).click({ timeout: 12_000 });
+    await picker.locator("[data-emoji-item]").first().click({ timeout: 12_000 });
     return;
   }
   await page.locator(`[data-drawing-tool-id="${item.id}"]`).click({ timeout: 12_000 });

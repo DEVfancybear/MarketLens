@@ -142,6 +142,8 @@
     --menu-glass-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px #000000, 0 3px 9px #000000;
     --menu-glass-text: #b8b8b8;
     --menu-glass-separator: #303030;
+    --picker-ink: #b8b8b8;
+    --picker-hover: #222222;
     /* Symbol Search dialog (TradingView, measured 2026-12-09) */
     /* Dialog fields: 1px #303030 ring, #808080 on hover (TradingView select, 2026-12-09) */
     --field-hover-border: #808080;
@@ -182,12 +184,14 @@
     /* Favorite drawing tools toolbar, tradingview.com dark theme (2026-12-16). */
     --favorites-drag-handle: #555555;
     --favorites-tool-text: #b8b8b8;
+    --toolbar-open: #303030;
     --favorites-toolbar-shadow: 0 0 2px #000000, 0 3px 9px #000000;
     --scrim: rgba(26, 26, 26, 0.4);
     --shadow-color: rgba(0, 0, 0, 0.4);
     --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
     --glow-accent: none;
     --font-sans: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
+    --font-emoji: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
     --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
     --bg-rgb: 34 34 34;
     --panel-rgb: 0 0 0;
@@ -217,6 +221,7 @@
     /* Favorite drawing tools toolbar, tradingview.com light theme vars (2026-12-16). */
     --favorites-drag-handle: #b8b8b8;
     --favorites-tool-text: #000000;
+    --toolbar-open: #ebebeb;
     --favorites-toolbar-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
     --bg: #ebebeb;
     --panel: #ffffff;
@@ -282,6 +287,8 @@
     --menu-glass-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
     --menu-glass-text: #000000;
     --menu-glass-separator: #ebebeb;
+    --picker-ink: #6a6a6a;
+    --picker-hover: #f2f2f2;
     --field-hover-border: #808080;
     --toggle-border: #b8b8b8;
     --toggle-on: #8c8c8c;
@@ -533,6 +540,11 @@
 .tv-menu-item[data-active="true"] { color: var(--text); }
 .tv-menu-icon { display: flex; width: 28px; flex-shrink: 0; align-items: center; justify-content: center; color: var(--text-muted); }
 .tv-menu-shortcut { margin-left: auto; padding-left: 16px; color: var(--menu-shortcut); font-size: 12px; }
+/* Right-click menus of the chart and "More" of a drawing's toolbar
+   (tradingview.com 2026-12-23): icon at x10, label at x42, 24px before a
+   shortcut that ends 14px from the edge. */
+.tv-action-menu .tv-menu-item { gap: 4px; padding: 0 14px 0 10px; }
+.tv-action-menu .tv-menu-shortcut { padding-left: 20px; }
 .tv-menu-separator { height: 1px; margin: 6px 0 6px 36px; background: var(--menu-separator); }
 /* Sign and card of an indicator whose script failed (TradingView Advanced
    Charts, measured 2026-12-23): 18px disc in the legend, card 15px left of and
@@ -618,6 +630,29 @@
 .tv-tool-flyout .tv-tool-flyout-plain .tv-menu-label { padding-right: 4px; }
 .tv-tool-flyout .tv-menu-item:disabled { opacity: 0.5; }
 .tv-tool-flyout-scroll { margin: -6px; padding: 6px; }
+/* Emoji picker (TradingView, measured 2026-12-23): 354 x 679 card without the
+   glass inset; 48px bars, 38px cells (112px for stickers) from x6, 30px headings. */
+.tv-menu-glass:has(> .tv-picker) { padding: 0; overflow: hidden; }
+.tv-picker { display: flex; width: 354px; height: 679px; min-height: 0; flex-direction: column; color: var(--picker-ink); }
+.tv-picker button { display: flex; align-items: center; justify-content: center; }
+.tv-picker-categories { display: flex; height: 48px; flex-shrink: 0; padding-left: 6px; border-bottom: 1px solid var(--menu-glass-separator); }
+.tv-picker-categories button { position: relative; width: 38px; height: 48px; }
+.tv-picker-categories button[aria-pressed="true"]::after,
+.tv-picker-tabs button[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: #2962ff; }
+.tv-picker-list { position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.tv-picker-list h3 { height: 30px; padding-left: 17px; overflow: hidden; color: var(--text-faint); font-size: 11px; font-weight: 400; line-height: 32px; letter-spacing: 0.4px; text-transform: uppercase; }
+.tv-picker-list section > div { display: grid; grid-template-columns: repeat(auto-fill, var(--picker-cell)); padding: 0 6px; }
+/* Groups out of sight are not laid out: the list has 1,700 pictures. */
+.tv-picker-list section { --picker-cell: 38px; --picker-columns: 9; content-visibility: auto; contain-intrinsic-height: calc(30px + var(--picker-cell) * round(up, var(--picker-items) / var(--picker-columns), 1)); }
+.tv-picker-list button { width: var(--picker-cell); height: var(--picker-cell); font: 21px/1 var(--font-emoji); }
+.tv-picker-list button:hover { background: var(--picker-hover); }
+.tv-picker-list[data-picker-tab="sticker"] section { --picker-cell: 112px; --picker-columns: 3; }
+.tv-picker-list[data-picker-tab="sticker"] button { font-size: 40px; }
+.tv-picker-list[data-picker-tab="icon"] button { font: 22px/1 var(--font-sans); }
+.tv-picker-tabs { display: flex; height: 48px; flex-shrink: 0; justify-content: center; gap: 24px; border-top: 1px solid var(--menu-glass-separator); }
+.tv-picker-tabs button { position: relative; font-size: 16px; }
+.tv-picker-tabs button[aria-selected="true"] { color: #2962ff; }
+.tv-picker button:focus-visible { outline: 2px solid #2962ff; outline-offset: -2px; }
 /* Shortcut hint (tradingview.com 2026-12-16): 12px #8c8c8c, 24px after the
    title, 8px before the help badge (which sits 3px inside its 24px slot). */
 .tv-tool-flyout-hotkey { flex-shrink: 0; margin: 0 5px 0 2px; color: var(--text-faint); font-size: 12px; line-height: 16px; white-space: nowrap; }
@@ -635,9 +670,10 @@
 .tv-line-menu .tv-menu-item[aria-checked="true"]:hover { background: var(--segment-on-bg); color: var(--segment-on-ink); }
 .tv-menu-glass.tv-width-menu { width: 78px; padding: 6px 0; }
 .tv-width-menu .tv-menu-item { gap: 11px; padding: 0 0 0 13px; border-radius: 0; }
-/* Font size: bare numbers, 47px card, full-width rows (TradingView, 2026-12-22). */
-.tv-menu-glass.tv-size-menu { width: 47px; padding: 6px 0; }
-.tv-size-menu .tv-menu-item { justify-content: center; padding: 0; border-radius: 0; }
+/* Font size and Highlighter widths: bare numbers in full-width rows (TradingView, 2026-12-23). */
+.tv-menu-glass.tv-size-menu { width: max-content; min-width: 0; padding: 6px 0; }
+.tv-size-menu .tv-menu-item { padding: 0 20px 0 10px; border-radius: 0; }
+.tv-freehand-menu .tv-menu-item { padding: 0 16px 0 17px; }
 .tv-width-sample { width: 18px; flex-shrink: 0; background: currentColor; }
 /* Colour picker right-click menu ("Remove color"): full-width row, icon at x8,
    label at x42, 140.6 x 44 card (tradingview.com 2026-12-11). */
@@ -792,35 +828,52 @@
 /* Favorite drawing tools toolbar (tradingview.com, 2026-12-16; colours per theme in the vars):
    24px grab handle, 38px tools in the toolbar text colour, hover is a
    box inset by 2px with a 2px radius, the active tool is the accent colour. */
-.favorites-toolbar { box-shadow: var(--favorites-toolbar-shadow); }
+.favorites-toolbar, .drawing-toolbar { box-shadow: var(--favorites-toolbar-shadow); }
 .favorites-toolbar-drag { color: var(--favorites-drag-handle); }
-.favorites-toolbar-tool {
+.favorites-toolbar-tool, .drawing-toolbar-button {
     position: relative;
     z-index: 0;
     display: flex;
-    width: 38px;
+    min-width: 38px;
     min-height: 38px;
     flex: none;
     align-items: center;
     justify-content: center;
     color: var(--favorites-tool-text);
 }
-.favorites-toolbar-tool::before {
+.favorites-toolbar-tool::before, .drawing-toolbar-button::before {
     position: absolute;
     inset: 2px;
     z-index: -1;
     border-radius: 2px;
 }
-.favorites-toolbar-tool:active::before,
+:is(.favorites-toolbar-tool, .drawing-toolbar-button):active::before,
 .favorites-toolbar-tool.is-dragged::before { background: var(--menu-hover); content: ""; }
 @media (any-hover: hover) {
-    .favorites-toolbar-tool:hover::before { background: var(--menu-hover); content: ""; }
+    :is(.favorites-toolbar-tool, .drawing-toolbar-button):hover::before { background: var(--menu-hover); content: ""; }
     .favorites-toolbar-tool.is-active:hover { color: var(--accent-hover); }
 }
 .favorites-toolbar-tool.is-active { color: rgb(var(--accent-rgb)); }
 .favorites-toolbar-tool.is-dragged { z-index: 1; cursor: grabbing; }
-.favorites-toolbar-tool:focus-visible { outline: none; }
-.favorites-toolbar-tool:focus-visible::before { outline: 2px solid rgb(var(--accent-rgb)); content: ""; }
+:is(.favorites-toolbar-tool, .drawing-toolbar-button):focus-visible { outline: none; }
+:is(.favorites-toolbar-tool, .drawing-toolbar-button):focus-visible::before { outline: 2px solid rgb(var(--accent-rgb)); content: ""; }
+/* Toolbar of the selected drawing (TradingView, 2026-12-23): its left edge
+   starts at the middle of the chart, further left when it would not fit, 11px
+   down. The button with an open menu is grey, one switched on is light. */
+.drawing-toolbar-anchor { position: absolute; inset: 11px 0 auto; display: flex; pointer-events: none; }
+.drawing-toolbar-anchor::before { flex: 0 1 50%; content: ""; }
+.drawing-toolbar-anchor > * { flex: none; pointer-events: auto; }
+.mobile-terminal .drawing-toolbar-anchor { justify-content: center; }
+.mobile-terminal .drawing-toolbar-anchor::before { content: none; }
+.drawing-toolbar-button { font-size: 14px; line-height: 16px; white-space: nowrap; }
+.drawing-toolbar-button::before { border-radius: 6px; }
+.drawing-toolbar-button[aria-expanded="true"]::before { background: var(--toolbar-open); content: ""; }
+.drawing-toolbar-button[aria-pressed="true"] { color: var(--toggle-on-ink); }
+.drawing-toolbar-button[aria-pressed="true"]::before { background: var(--toggle-on-bg); content: ""; }
+.drawing-toolbar-button[aria-pressed="true"]:hover::before { background: var(--toggle-on-hover); }
+.drawing-toolbar-color { position: absolute; bottom: calc(50% - 12px); left: calc(50% - 11px); width: 22px; height: 4px; overflow: hidden; border-radius: 2px; background-size: 4px; }
+.drawing-toolbar-color > span { position: absolute; inset: 0; }
+.drawing-toolbar-color[data-mixed] { background: linear-gradient(90deg, #8f00ff, #00c3ff 27.5%, #61ff00 50%, #ffe600 73%, #ff2e00); }
 /* Skip layout for offscreen rows in a long object tree. An open sync
    popover must be free to extend outside its row. */
 [data-object-tree] [data-object-id]:not(:has(.mobile-popover)) {
@@ -1682,7 +1735,7 @@
 }
 .mobile-terminal .chart-popup-drag-handle { min-width: 44px; min-height: 44px; }
 .chart-popup-drag-handle:active, .chart-popup-drag-handle.is-dragging { background: var(--pressed); color: var(--text); cursor: grabbing; }
-.drawing-toolbar-drag-handle { border: 0; border-radius: 6px; background: transparent; box-shadow: none; }
+.drawing-toolbar-drag-handle { min-width: 24px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--favorites-drag-handle); }
 .indicator-legend-drag-handle { position: absolute; top: 0; left: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; pointer-events: auto; }
 .risk-panel-drag-handle { position: absolute; top: 2px; right: 2px; border: 0; background: transparent; box-shadow: none; pointer-events: auto; }
 .mobile-chart-actions-surface, .mobile-replay-popup { display: flex; min-width: 0; max-width: 100%; align-items: stretch; gap: 4px; }
@@ -1816,6 +1869,9 @@
 .mobile-switch.is-active i, .is-active > .mobile-switch i { transform: translateX(19px); background: var(--accent-contrast); }
 
 /* Complete drawing catalog driven by drawingToolManifest.ts */
+.mobile-emoji-workspace { height: 100%; }
+.mobile-emoji-workspace .tv-picker { width: 100%; height: 100%; }
+.mobile-emoji-workspace .tv-picker-list section > div { justify-content: center; }
 .mobile-drawing-workspace { min-height: 100%; background: var(--bg); padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 .mobile-drawing-controls, .mobile-tool-section { margin: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); padding: 12px; }
 .mobile-color-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
@@ -2344,6 +2400,13 @@
     border-radius: 16px !important;
     padding: 12px !important;
     box-shadow: 0 18px 54px rgb(0 0 0 / 46%);
+  }
+
+  /* No room beside a menu: its sub-menu opens under the row. */
+  .tv-action-menu .tv-action-menu {
+    position: static;
+    padding: 0 0 0 32px;
+    box-shadow: none;
   }
 
   .mobile-popover [data-color-option] {

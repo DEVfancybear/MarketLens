@@ -51,7 +51,6 @@ test("toolbar groups and defaults reference manifest entries", () => {
 test("every drawing declares one shared editing-handle topology", () => {
   const specialProfiles = new Map<string, string>([
     ["vertical", "none"],
-    ["text", "none"],
     ["brush", "none"],
     ["highlighter", "none"],
     ["long", "position-6"],
@@ -174,12 +173,14 @@ test("creation and style families are derived from the manifest", () => {
     // Coordinates tab (their second line is derived from the third click);
     // neither do the freehand Brush and Highlighter, nor the Rotated rectangle,
     // Path, Ellipse, Polyline and Arc shapes (all measured 2026-12-03). An
-    // Anchored VWAP has Inputs, Style and Visibility (2026-12-22).
+    // Anchored VWAP has Inputs, Style and Visibility (2026-12-22), the Icons
+    // group only Visibility, Icon also Style (2026-12-23).
     assert.equal(
       definition.settingsFeatures.includes("coordinates"),
       definition.channelSecondLine === undefined &&
         definition.creationMode !== "pointer-continuous" &&
         definition.study !== "anchored-vwap" &&
+        definition.group !== "icons" &&
         !SHAPES_WITHOUT_COORDINATES.has(definition.id),
       `${definition.id} coordinates tab must match TradingView`,
     );
@@ -238,6 +239,7 @@ test("the tools whose text TradingView edits on the chart", () => {
   // Measured 2026-12-22: a channel's text is only edited in the settings.
   assert.deepEqual(byKind("line"), ["arrow", "extendedLine", "horizontal", "infoLine", "ray", "trendline", "vertical"]);
   assert.deepEqual(byKind("shape"), ["circle", "ellipse", "rectangle"]);
+  assert.equal(getDrawingToolManifestEntry("text").chartText, "edit");
   for (const tool of ["channel", "flatTopBottom", "disjointChannel"] as const) {
     assert.equal(getDrawingToolManifestEntry(tool).chartText, undefined);
     assert.ok(getDrawingToolManifestEntry(tool).settingsFeatures.includes("text"));

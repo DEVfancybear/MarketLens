@@ -8,7 +8,7 @@ import {
   imageRect,
   resizedImageRect,
 } from "../../src/components/chart/drawing/tools/plugins/ImageTool";
-import { layoutTextBox, TEXT_BOX_PADDING } from "../../src/components/chart/drawing/tools/plugins/TextTool";
+import { layoutTextBox } from "../../src/components/chart/drawing/tools/plugins/TextTool";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import {
   decodeDrawingToolPreferences,
@@ -107,24 +107,46 @@ test("image transform commits a new centre point and a rounded pixel size", () =
   });
 });
 
-test("TradingView text box: top-left at the anchor, line height = font size, 2 px padding", () => {
-  const drawing: Drawing = {
-    id: "text",
-    tool: "text",
-    color: "#2962ff",
-    lineWidth: 2,
-    points: [{ time: 1, price: 1 }],
-    text: "ab\ncd",
-    textOrigin: "top-left",
+const textDrawing = (extra: Partial<Drawing> = {}): Drawing => ({
+  id: "text",
+  tool: "text",
+  color: "#2962ff",
+  lineWidth: 2,
+  points: [{ time: 400, price: 300 }],
+  text: "ab\ncd",
+  textOrigin: "top-left",
+  ...extra,
+});
+
+test("TradingView text box: top-left at the anchor, a sixth of the font size around the text", () => {
+  // Measured on the charting library, 2026-12-23.
+  const { box, lines } = layoutTextBox(textDrawing(), 400.4, 299.7);
+  assert.deepEqual([box.x, box.y, box.h], [400, 300, 33]);
+  assert.equal(box.w % 2, 0);
+  assert.deepEqual(lines.map(({ text, x, y }) => [text, x, y]), [["ab", 402, 310], ["cd", 402, 324]]);
+});
+
+test("an empty Text has the box of its prompt; a wrapped one is as wide as its lines may be", () => {
+  const empty = layoutTextBox(textDrawing({ text: " " }), 0, 0);
+  assert.deepEqual(empty.lines.map(({ text }) => text), ["Add text"]);
+  assert.equal(layoutTextBox(textDrawing({ textWrap: true }), 0, 0).box.w, 206);
+  assert.equal(layoutTextBox(textDrawing({ textWrap: true, textWrapWidth: 120 }), 0, 0).box.w, 126);
+});
+
+test("the handle of a wrapped Text sets the width of its lines, at least 100 px", () => {
+  const adapter = getTool("text")!;
+  const projection = { toX: identity, toY: identity, fromXY: (x: number, y: number) => ({ time: x, price: y }), paneTop: 0 };
+  assert.deepEqual(adapter.getAnchors(textDrawing(), identity, identity), []);
+  const wrapped = textDrawing({ textWrap: true });
+  const [handle] = adapter.getAnchors(wrapped, identity, identity);
+  assert.deepEqual([handle.x, handle.y], [606, 316]);
+  assert.equal(adapter.hitTest(wrapped, 606, 316, identity, identity)[0].target, handle.target);
+  const dragTo = (time: number) => {
+    const live = adapter.moveAnchor!(wrapped.points, 0, { time, price: 10 }, { drawing: wrapped, projection });
+    return adapter.settleTransform!(wrapped, live, projection);
   };
-  const layout = layoutTextBox(drawing, 400, 300);
-  assert.equal(layout.x, 400);
-  assert.equal(layout.y, 300);
-  assert.equal(layout.fontSize, 14);
-  assert.equal(layout.lineHeight, 14);
-  assert.equal(layout.h, 2 * 14 + TEXT_BOX_PADDING * 2);
-  assert.equal(layout.textX, 400 + TEXT_BOX_PADDING);
-  assert.deepEqual(layout.lines, ["ab", "cd"]);
+  assert.deepEqual(dragTo(700), { points: wrapped.points, textWrapWidth: 298 });
+  assert.deepEqual(dragTo(410), { points: wrapped.points, textWrapWidth: 100 });
 });
 
 test("text defaults resolve to TradingView's measured values", () => {

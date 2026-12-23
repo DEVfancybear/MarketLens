@@ -18,6 +18,7 @@ type ChartPopupSurfaceProps = {
   dragLabel: string;
   children: ReactNode;
   handleClassName?: string;
+  handleIcon?: ReactNode;
   showDragHandle?: boolean;
   resetKey?: unknown;
   dragHandleRole?: ButtonHTMLAttributes<HTMLButtonElement>["role"];
@@ -38,6 +39,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
     children,
     className,
     handleClassName,
+    handleIcon,
     showDragHandle = true,
     resetKey,
     dragHandleRole,
@@ -99,6 +101,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
             label={dragLabel}
             onDoubleClick={resetPosition}
             className={cn(dragHandleClassName, handleClassName)}
+            icon={handleIcon}
           />
         )}
         {children}
@@ -110,9 +113,11 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
 export function ChartPopupDragHandle({
   label,
   className,
+  icon,
   ...props
 }: {
   label: string;
+  icon?: ReactNode;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
@@ -123,7 +128,7 @@ export function ChartPopupDragHandle({
       title={`${label} (drag, arrow keys, or Home to reset)`}
       className={cn("chart-popup-drag-handle", className)}
     >
-      <GripVertical size={16} aria-hidden="true" />
+      {icon ?? <GripVertical size={16} aria-hidden="true" />}
     </button>
   );
 }

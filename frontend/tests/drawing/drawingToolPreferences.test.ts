@@ -160,26 +160,19 @@ test("preference decoder rejects unknown versions, tools, and unsafe fields", ()
 test("emoji selection is a safe synced default while ordinary drawing text stays object-specific", () => {
   const emoji: Drawing = {
     id: "emoji-1",
-    tool: "emoji",
-    color: "#2962ff",
+    tool: "icon",
+    color: "#089981",
     lineWidth: 1.5,
-    text: "🐂📈",
-    fontSize: 34,
+    text: "◆︎",
+    iconSize: 140,
+    rotation: 1,
     points: [{ time: 10, price: 20 }],
   };
-  const emojiDefaults = pickDrawingToolDefaults(emoji);
-  assert.equal(emojiDefaults.text, "🐂📈");
-  assert.equal(emojiDefaults.fontSize, 34);
-  assert.equal(emojiDefaults.points, undefined);
+  // TradingView: the next one is 72 px and upright again, whatever was done to this one.
+  assert.deepEqual(pickDrawingToolDefaults(emoji), { text: "◆︎", color: "#089981" });
 
-  const resolved = resolveDrawingCreationDefaults(
-    "emoji",
-    { text: "◆︎", fontSize: 28 },
-    "#089981",
-  );
-  assert.equal(resolved.text, "◆︎");
-  assert.equal(resolved.fontSize, 28);
-  assert.equal(resolved.color, "#089981");
+  const resolved = resolveDrawingCreationDefaults("icon", { text: "◆︎", iconSize: 140 }, "#089981");
+  assert.deepEqual([resolved.text, resolved.iconSize, resolved.color], ["◆︎", 72, "#2962ff"]);
 
   const rectangle = resolveDrawingCreationDefaults(
     "rectangle",
@@ -216,8 +209,9 @@ test("preference decoder validates backend-synced emoji selection and recent his
     { kind: "sticker", value: "🐂📈" },
     { kind: "emoji", value: "😊" },
   ]);
-  assert.equal(decoded.toolDefaults.emoji?.text, "🐂📈");
-  assert.equal(decoded.toolDefaults.emoji?.fontSize, 36);
+  // One tool held the pictures of all three tabs before 2026-12-23.
+  assert.deepEqual(decoded.toolDefaults.sticker, { text: "🐂📈" });
+  assert.equal(decoded.toolDefaults.emoji?.text, undefined);
 });
 
 test("legacy indicator magnet preference migrates to an independent source toggle", () => {

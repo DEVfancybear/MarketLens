@@ -6,6 +6,7 @@ import {
   type Point,
 } from "../../../../types/drawing";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
+import { defaultEmojiValue, isEmojiKind } from "../../../../types/emojiCatalog";
 
 export interface FixtureAdapterShape {
   minPoints: number;
@@ -73,7 +74,7 @@ export function drawingFixture(
     fillColor: "#2962ff",
     opacity: (getDrawingToolManifestEntry(tool).defaultProperties as { opacity?: number }).opacity ?? 0.2,
     points,
-    text: tool === "emoji" ? "★" : "Fixture",
+    text: isEmojiKind(tool) ? defaultEmojiValue(tool) : "Fixture",
     fontSize: 13,
     visible: true,
     fibLevels: DEFAULT_FIB_LEVELS.map((level) => ({ ...level })),

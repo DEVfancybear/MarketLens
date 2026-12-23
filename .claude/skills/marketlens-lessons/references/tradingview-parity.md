@@ -244,12 +244,37 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Arc is a piece of a circle seen under 60 degrees, stretched to its height; the third point stands over the middle.
 - Click reach past the middle of the line: 3 px at any width for Rectangle, Triangle, Circle, Curve and Double curve;
   max(3, w/2) for Path, Polyline, Rotated rectangle, Brush and Highlighter. Ellipse and Arc are measured on the circle before it is stretched.
-- Shift: a Rectangle corner gets a square, a side handle grows the box both ways; an axis end of an Ellipse gives a circle.
+- Shift: a Rectangle corner gets a square, a side handle grows the box both ways, counted from the last pointer move, not from the start of the drag; an axis end of an Ellipse gives a circle.
 - Brush and Highlighter stay in hand after a stroke; the stroke is selected with its toolbar, Delete removes it. A click, or less than 5 px
   of movement, leaves a dot as wide as the line. Escape first deselects, the next one puts the tool down (every tool); a right click puts it
   down and keeps the selection. Smoothing: mean over 5 samples either side, samples at least 2 px apart.
 - Handles of all tools stand at `round(x) + 0.5`, a handle is hit within 7.6 px.
 - Where: `openCurve.ts`, `axisShape.ts`, `BrushTool.ts`, `shapeGeometry.ts` (`outlineReach`, `strokeReach`), `shared.ts`. Added: 2026-12-23.
+
+### Measured Text and Icons group (2026-12-23, do not "fix" away)
+- Text: margin fontSize/6, even box width; Text wrap starts at 200 px, 100 at least, set by a square handle at the right side. The frame is 2 px outside
+  the box, 40% strong on a hovered one. A click elsewhere ends the typing of a new Text and leaves it selected; on one edited again it also deselects.
+  A press on the toolbar keeps the words. No colour button besides the text's.
+- Emoji, Sticker, Icon: always 72 px and upright at first; the size of the last one is not remembered. Drawn an odd number of pixels wide around the
+  middle of the point's pixel. Frame side = max(odd(size) + 8, odd(size * 10/9)), handles at (side + 1) / 2.
+- A corner scales by the distance from the point, 20 px at least, no limit up, Shift changes nothing; in another quarter of the screen than where it
+  began the picture stands upside down. Within 20 px outside a corner of the selected one a drag turns it, without steps.
+- Picker: 354 x 679, cells of 38 px (112 for stickers), bars of 48 px, "Recently used" only after something was used.
+- Dialogs: Emoji and Sticker have only Visibility, Icon also Style with one colour. The words of a checkbox row switch it, in every dialog.
+- Where: `TextTool.ts`, `IconTools.ts`, `EmojiPickerPopover.tsx`. Added: 2026-12-23.
+
+### Measured menus of a drawing (2026-12-23, do not "fix" away)
+- "More" opens from the middle of its button, the other toolbar menus 2 px under it. They may touch the edge of the window (margin 0) and ignore the
+  edges of the chart. A sub-menu stands beside its menu, level with its row, to the left when the right has no room; a click on the row keeps it open.
+- Right-click menu on tradingview.com: icon box at x10 (28 px), label at x42, 24 px before a shortcut, which ends 14 px from the edge.
+- Where: `DrawingSettingsToolbar.tsx` (`PagePopover`), `DrawingActionList.tsx`, `.tv-action-menu`. Added: 2026-12-23.
+
+### Measure a size rule at many sizes, and without the pixel tolerance
+- Symptom: "handles 5 px outside the picture" was measured at 72 px and held at 20 and 72, but was 9 px at 150; a comparison that forgives one pixel also
+  hid that the whole frame stood one pixel off.
+- Do: read the canvas calls for 15-20 sizes (`rect`, `arc`, `translate`), at a turn of 0.001 rad to see values before rounding, then compare
+  with a tolerance of 0. Move the real mouse first: before that the demo draws 23 px handles for fingers.
+- Added: 2026-12-23.
 
 ### A picture drawn through the library's API can be one no user can make
 - Symptom: Polyline without background and Rectangle's text top/bottom differed by hundreds of pixels from ours.

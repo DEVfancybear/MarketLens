@@ -8,7 +8,9 @@ import {
 } from "../../../../types/drawingToolManifest";
 import {
   DEFAULT_EMOJI_SELECTION,
-  findEmojiCatalogSelection,
+  EMOJI_KINDS,
+  getEmojiCatalogItem,
+  isEmojiKind,
   normalizeEmojiRecents,
   type EmojiPickerSelection,
 } from "../../../../types/emojiCatalog";
@@ -103,14 +105,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function defaultKeys(tool: DrawingTool): readonly (keyof Drawing)[] {
   const definition = getDrawingToolManifestEntry(tool);
   if (!definition.persistent) return [];
-  return [...new Set(
+  const keys = [...new Set(
     getDrawingSettingsSchema(tool).sections.flatMap((section) =>
       section.fields.map((field) => field.key),
     ),
-  )].filter(
-    (key) =>
-      !NEVER_DEFAULT_FIELDS.has(key) || (tool === "emoji" && key === "text"),
-  );
+  )].filter((key) => !NEVER_DEFAULT_FIELDS.has(key));
+  // The next emoji is the one picked last.
+  return isEmojiKind(tool) ? [...keys, "text"] : keys;
 }
 
 /** Pick only configurable, non-geometry fields that are safe for a future object. */
@@ -182,15 +183,14 @@ export function decodeDrawingToolPreferences(value: unknown): DrawingToolPrefere
     }
     if (Object.keys(filtered).length > 0) toolDefaults[tool] = filtered;
   }
-  const storedEmojiText = toolDefaults.emoji?.text;
-  const emojiSelection =
-    normalizeEmojiRecents([value.emojiSelection])[0] ??
-    (typeof storedEmojiText === "string"
-      ? findEmojiCatalogSelection(storedEmojiText)
-      : undefined) ??
-    DEFAULT_EMOJI_SELECTION;
-  toolDefaults.emoji = {
-    ...toolDefaults.emoji,
+  const emojiSelection = normalizeEmojiRecents([value.emojiSelection])[0] ?? DEFAULT_EMOJI_SELECTION;
+  for (const kind of EMOJI_KINDS) {
+    const text = toolDefaults[kind]?.text;
+    // Before 2026-12-23 one tool held the pictures of all three.
+    if (text !== undefined && !getEmojiCatalogItem({ kind, value: text })) delete toolDefaults[kind]?.text;
+  }
+  toolDefaults[emojiSelection.kind] = {
+    ...toolDefaults[emojiSelection.kind],
     text: emojiSelection.value,
   };
   return {

@@ -42,6 +42,8 @@ import {
   type DrawingToolManifestEntry,
 } from "@/types/drawingToolManifest";
 import type { DrawingTool } from "@/types";
+import { isEmojiKind, type EmojiPickerKind } from "@/types/emojiCatalog";
+import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
 import { cn } from "@/utils/cn";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
@@ -80,6 +82,7 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState<EmojiPickerKind | null>(null);
   const { requestConfirm, dialog } = usePlatformDialog();
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -120,6 +123,10 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
   }));
 
   const chooseTool = (tool: DrawingTool) => {
+    if (isEmojiKind(tool)) {
+      setPickerTab(tool);
+      return;
+    }
     select(tool);
     onDone();
   };
@@ -150,6 +157,14 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
       if (accepted) bulk.remove({ kind: "all" });
     });
   };
+
+  if (pickerTab) {
+    return (
+      <div className="mobile-drawing-workspace mobile-emoji-workspace" data-mobile-drawing-palette>
+        <EmojiPickerPopover initialTab={pickerTab} onPicked={onDone} />
+      </div>
+    );
+  }
 
   return (
     <div className="mobile-drawing-workspace" data-mobile-drawing-palette>

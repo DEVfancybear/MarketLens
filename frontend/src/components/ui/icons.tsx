@@ -230,7 +230,6 @@ export const KeyRound = createIcon("KeyRound", <><circle cx="8" cy="15.5" r="4.5
 export const Languages = createIcon("Languages", <path d="M4 6h9M8.5 4v2M6 6c1 4 3.8 7 7 8M11 6c-1 4-3.8 7-7 8M13 20l4-9 4 9M14.4 17h5.2" />);
 export const Layers = createIcon("Layers", <path d="M12 4l9 5-9 5-9-5zM3 13.5l9 5 9-5" />);
 export const LayoutGrid = createIcon("LayoutGrid", <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /></>);
-export const LayoutTemplate = createIcon("LayoutTemplate", <><rect x="3" y="4" width="18" height="6" rx="1" /><rect x="3" y="13" width="8" height="7" rx="1" /><rect x="14" y="13" width="7" height="7" rx="1" /></>);
 export const Lightbulb = createIcon("Lightbulb", <path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 117 0c-.9.8-1.5 1.8-1.5 3h-4c0-1.2-.6-2.2-1.5-3z" />);
 export const Link2 = createIcon("Link2", <path d="M9 17H7a5 5 0 010-10h2M15 7h2a5 5 0 010 10h-2M8 12h8" />);
 export const List = createIcon("List", <><path d="M8.5 6h12M8.5 12h12M8.5 18h12" />{dot(4.5, 6)}{dot(4.5, 12)}{dot(4.5, 18)}</>);
@@ -243,8 +242,6 @@ export const Lock = createIcon("Lock", <>{lockBody}<path d="M8 11V8a4 4 0 018 0v
 export const LockKeyhole = createIcon("LockKeyhole", <>{lockBody}<path d="M8 11V8a4 4 0 018 0v3M12 15v2.5" /></>);
 export const LockOpen = createIcon("LockOpen", lockOpen);
 export const Unlock = createIcon("Unlock", lockOpen);
-/** TradingView's "Anchor drawing" toolbar toggle. */
-export const Anchor = createIcon("Anchor", <path d="M12 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM12 8v13M8.5 11.5h7M5 14.5a7 7 0 0014 0" />);
 export const LogOut = createIcon("LogOut", <path d="M9 21H5a1 1 0 01-1-1V4a1 1 0 011-1h4M16 17l5-5-5-5M21 12H9" />);
 export const Magnet = createIcon("Magnet", <path d="M5 20h4v-8a3 3 0 016 0v8h4v-8a7 7 0 00-14 0zM5 15.5h4M15 15.5h4" />);
 export const MailCheck = createIcon("MailCheck", <path d="M21 12V6a1 1 0 00-1-1H4a1 1 0 00-1 1v12a1 1 0 001 1h9M3 6l9 7 9-7M15 19l2 2 4-4" />);
@@ -296,8 +293,6 @@ export const Settings2 = createIcon("Settings2", <><path d="M4 7h9M17 7h3M4 17h3
 export const ShieldAlert = createIcon("ShieldAlert", <>{shield}<path d="M12 8v5" />{dot(12, 16)}</>);
 export const ShieldCheck = createIcon("ShieldCheck", <>{shield}<path d="M9 12l2 2 4-4" /></>);
 export const ShieldOff = createIcon("ShieldOff", <>{shield}{slash}</>);
-/** Position toolbar "Create limit order": an order line with a plus. */
-export const LimitOrderPlus = createIcon("LimitOrderPlus", <path d="M3 14h9M17 9.5v9M12.5 14h9M3 9h5" />);
 export const ShoppingBag = createIcon("ShoppingBag", <path d="M6 7h12l1 14H5zM9 10V6a3 3 0 016 0v4" />);
 export const Shuffle = createIcon("Shuffle", <path d="M4 7h3a5 5 0 014 2l2 6a5 5 0 004 2h3M4 17h3a5 5 0 004-2M13 9a5 5 0 014-2h3M17 4l3 3-3 3M17 14l3 3-3 3" />);
 export const SlidersHorizontal = createIcon("SlidersHorizontal", <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>);
@@ -312,7 +307,6 @@ export const Target = createIcon("Target", <>{ring}<circle cx="12" cy="12" r="5"
 export const Trash2 = createIcon("Trash2", <path d="M4 7h16M9 7V4h6v3M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13M10 11v6M14 11v6" />);
 export const TrendingDown = createIcon("TrendingDown", <path d="M3 7l6 6 4-4 8 8M15 17h6v-6" />);
 export const TrendingUp = createIcon("TrendingUp", <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />);
-export const Type = createIcon("Type", <path d="M5 6V4h14v2M12 4v16M9 20h6" />);
 export const UserRound = createIcon("UserRound", <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0116 0" /></>);
 export const UtensilsCrossed = createIcon("UtensilsCrossed", <path d="M4 4l16 16M14 4l-3 3a2 2 0 000 3l1 1a2 2 0 003 0l3-3M20 4l-5 5M4 20l7-7" />);
 export const Volume2 = createIcon("Volume2", <path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />);

@@ -2,6 +2,7 @@ import type { Drawing, DrawingTemplate, LineStat, Point } from "@/types";
 import { resolveGannConfig } from "../../../../types/gann";
 import { resolveRegressionTrendConfig } from "../../../../types/regressionTrend";
 import { isElliottDegree } from "../../../../types/patternTools";
+import { emojiKindOf, isEmojiKind, type EmojiPickerKind } from "../../../../types/emojiCatalog";
 import { decodeStudy, dropLegacyStudyFields, hasLegacyStudyFields } from "../../../../types/studyTools";
 import { sanitizeDrawingDataSamples } from "../data/drawingDataSamples";
 import { normalizeDrawingIntervalVisibility } from "../visibility/drawingIntervalVisibility";
@@ -49,6 +50,7 @@ const MAX_DATA_SAMPLES = 1000;
 const MAX_CONTENT_TEXT = 200;
 const MIN_IMAGE_CSS_PX = 8;
 const MAX_IMAGE_CSS_PX = 4000;
+const MIN_ICON_CSS_PX = 1;
 const LINE_STAT_IDS = new Set<LineStat>([
   "priceRange",
   "percentChange",
@@ -265,6 +267,19 @@ function legacyClearedShapeFill(
   return typeof fillColor === "string" ? { channelBackground: false, fillColor } : null;
 }
 
+/**
+ * Emoji placed before 2026-12-23: one tool for the pictures of all three tabs
+ * of the picker, as large as its font. It becomes the tool of its tab and keeps
+ * about its size on screen.
+ */
+function legacyIcon(value: Record<string, unknown>): Pick<Drawing, "tool" | "iconSize"> | null {
+  if (value.tool !== "emoji" || value.iconSize !== undefined) return null;
+  const tool = typeof value.text === "string" ? emojiKindOf(value.text) : "emoji";
+  return { tool, iconSize: Math.round(LEGACY_ICON_EMS[tool] * (finite(value.fontSize) ? value.fontSize : 32)) };
+}
+/** Width of the old glyphs in font sizes: a sticker is two emoji side by side. */
+const LEGACY_ICON_EMS: Record<EmojiPickerKind, number> = { emoji: 1.2, sticker: 2.4, icon: 1 };
+
 function normalizedLineStats(value: unknown): LineStat[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const result = [...new Set(
@@ -342,12 +357,14 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
 
   const legacyColor = legacyPositionLineColor(value);
   const legacyFill = legacyClearedShapeFill(value);
+  const oldIcon = legacyIcon(value);
   const drawing = {
     ...value,
     ...legacyFill,
     schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION,
     id: value.id.trim(),
     tool: value.tool,
+    ...oldIcon,
     color: legacyColor ?? (typeof value.color === "string" ? value.color : "#2962ff"),
     lineWidth:
       finite(value.lineWidth) && value.lineWidth > 0
@@ -397,6 +414,12 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   const imageSize = normalizedImageSize(value.imageSize);
   if (imageSize && metadata.contentKind === "image") drawing.imageSize = imageSize;
   else delete drawing.imageSize;
+  if (isEmojiKind(drawing.tool)) {
+    if (!(finite(drawing.iconSize) && drawing.iconSize >= MIN_ICON_CSS_PX)) delete drawing.iconSize;
+    if (!finite(drawing.rotation)) delete drawing.rotation;
+    if (oldIcon) delete drawing.fontSize;
+  }
+  if (!(finite(value.textWrapWidth) && value.textWrapWidth > 0)) delete drawing.textWrapWidth;
   if (value.textOrigin !== "top-left") delete drawing.textOrigin;
   if (value.widthOrigin !== "axis") delete drawing.widthOrigin;
   if (value.strokeSmoothing !== "average") delete drawing.strokeSmoothing;
@@ -415,7 +438,7 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
     drawing,
     migrated:
       version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null || legacyColor !== null ||
-      legacyFill !== null || legacyStudy,
+      legacyFill !== null || oldIcon !== null || legacyStudy,
   };
 }
 

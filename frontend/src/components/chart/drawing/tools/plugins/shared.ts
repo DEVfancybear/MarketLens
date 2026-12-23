@@ -262,9 +262,13 @@ export function themeColor(color: string): string {
 
 type HandleShape = "round" | "square" | "small";
 interface Handle { readonly x: number; readonly y: number; readonly shape: HandleShape }
+/** A box in screen px, turned around its middle. */
+export interface FrameBox { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly turn?: number }
+/** What marks a drawing as selected: its handles, and the frame around a text or a picture. */
+export interface SelectionMarks { readonly handles: Handle[]; readonly frames: FrameBox[] }
 
-/** Handles are collected here instead of painted while `collectHandles` runs. */
-let collected: Handle[] | null = null;
+/** The marks are collected here instead of painted while `collectHandles` runs. */
+let collected: SelectionMarks | null = null;
 /** Where the handle being dragged is: TradingView leaves that one out. */
 let draggedHandle: ScreenPoint | null = null;
 export function setDraggedHandle(at: ScreenPoint | null) {
@@ -313,21 +317,47 @@ function traceHandle(g: CanvasRenderingContext2D, { x, y, shape }: Handle, size:
 function addHandle(g: CanvasRenderingContext2D, at: Handle) {
   const handle: Handle = { ...onPixel(at), shape: at.shape };
   if (draggedHandle && isGripAt(handle, draggedHandle)) return;
-  if (collected) collected.push(handle);
+  if (collected) collected.handles.push(handle);
   else paintHandle(g, handle, 2);
+}
+
+/** The frame is this strong on the drawing under the pointer, and around an empty text. */
+export const FAINT_FRAME = 0.4;
+
+/** 2px just outside the box. */
+function paintFrame(g: CanvasRenderingContext2D, { x, y, w, h, turn }: FrameBox, alpha: number) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.strokeStyle = SELECTION_COLOR;
+  g.lineWidth = 2;
+  g.lineJoin = "miter";
+  g.setLineDash([]);
+  if (turn) {
+    g.translate(x + w / 2, y + h / 2);
+    g.rotate(turn);
+    g.translate(-x - w / 2, -y - h / 2);
+  }
+  g.strokeRect(x - 1, y - 1, w + 2, h + 2);
+  g.restore();
+}
+
+/** Frame of a selected text or picture. TradingView shows it, fainter, on the hovered one too. */
+export function selectionFrame(g: CanvasRenderingContext2D, box: FrameBox, alpha = 1) {
+  if (collected) collected.frames.push(box);
+  else paintFrame(g, box, alpha);
 }
 
 /** Whether the current paint only collects handles: nothing of it shows. */
 export const collectingHandles = () => collected !== null;
 
 /**
- * The handles a tool paints when selected. `paintSelected` runs with an empty
+ * The marks a tool paints when selected. `paintSelected` runs with an empty
  * clip, so nothing of it shows.
  */
-export function collectHandles(g: CanvasRenderingContext2D, paintSelected: () => void): readonly Handle[] {
+export function collectHandles(g: CanvasRenderingContext2D, paintSelected: () => void): SelectionMarks {
   const outer = collected;
-  const handles: Handle[] = [];
-  collected = handles;
+  const marks: SelectionMarks = { handles: [], frames: [] };
+  collected = marks;
   g.save();
   g.beginPath();
   g.rect(0, 0, 0, 0);
@@ -338,11 +368,12 @@ export function collectHandles(g: CanvasRenderingContext2D, paintSelected: () =>
     collected = outer;
     g.restore();
   }
-  return handles;
+  return marks;
 }
 
-/** Paints collected handles: 2px rings while drawing, 1px on the hovered drawing. */
-export function paintHandles(g: CanvasRenderingContext2D, handles: readonly Handle[], ring: 1 | 2) {
+/** Paints collected marks: 2px rings while drawing, 1px and a faint frame on the hovered drawing. */
+export function paintHandles(g: CanvasRenderingContext2D, { handles, frames }: SelectionMarks, ring: 1 | 2) {
+  for (const frame of frames) paintFrame(g, frame, ring === 1 ? FAINT_FRAME : 1);
   for (const handle of handles) paintHandle(g, handle, ring);
 }
 
@@ -351,7 +382,7 @@ export const paintHoverHandles = (g: CanvasRenderingContext2D, paintSelected: ()
   paintHandles(g, collectHandles(g, paintSelected), 1);
 
 /** Glow of 3px around the handle under the pointer (`at`), selected or not. */
-export function paintHandleHalo(g: CanvasRenderingContext2D, handles: readonly Handle[], at: ScreenPoint) {
+export function paintHandleHalo(g: CanvasRenderingContext2D, { handles }: SelectionMarks, at: ScreenPoint) {
   const grip = handles.find((handle) => isGripAt(handle, at));
   if (!grip) return;
   g.save();

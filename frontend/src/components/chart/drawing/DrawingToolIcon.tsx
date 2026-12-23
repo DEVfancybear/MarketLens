@@ -228,9 +228,9 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   square: <rect x="6.5" y="7.5" width="15" height="13" rx="0.5" />,
   image: (
     <>
-      <rect x="5.5" y="6.5" width="17" height="15" rx="1.5" />
-      <circle cx="10.5" cy="11" r="1.5" />
-      <path d="M5.5 19l5-5 3.5 3.5 3-3 5.5 5.5" strokeLinejoin="round" />
+      <rect x="3.5" y="4.5" width="21" height="19" rx="3" />
+      <circle cx="10" cy="10" r="1.5" />
+      <path d="M4.3 22.6 10 15l6.5 8.5M13 18.9 18 12l6.2 7.7" strokeLinejoin="round" />
     </>
   ),
   // Shapes and brushes: their points and outline (redrawn beside TradingView's menu, 2026-12-23).
@@ -412,13 +412,13 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   arrowDown: <path d="M14 22L22.93 11.5H17.5V5.5H10.5V11.5H5.07z" strokeLinejoin="miter" />,
   arrowLeft: <path d="M6 14L16.5 5.07V10.5H22.5V17.5H16.5V22.93z" strokeLinejoin="miter" />,
   arrowRight: <path d="M22 14L11.5 5.07V10.5H5.5V17.5H11.5V22.93z" strokeLinejoin="miter" />,
-  text: <path d="M8 7.5h12M14 7.5v14M11.5 21.5h5" />,
+  text: <path d="M7.5 9V6.5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1V9M14.5 5.5v17M12 22.5h5" strokeLinecap="butt" />,
   emoji: (
     <>
-      <circle cx="14" cy="14" r="8.5" />
-      <path d="M10.5 16.5c1.8 2 5.2 2 7 0" />
-      <circle cx="11" cy="11.5" r="1" fill="currentColor" stroke="none" />
-      <circle cx="17" cy="11.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14" cy="14" r="10.5" />
+      <path d="M11.2 16.5a3 3 0 0 0 5.6 0" />
+      <circle cx="11.5" cy="12.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="12.5" r="1" fill="currentColor" stroke="none" />
     </>
   ),
   presentation: (

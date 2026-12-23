@@ -238,6 +238,13 @@ export interface BaseDrawing
    * keeps this size on zoom and is centred on its single anchor.
    */
   imageSize?: { width: number; height: number };
+  /**
+   * Emoji, Sticker and Icon: side of the picture in CSS px (TradingView, 72 at
+   * first). Absent on those saved before 2026-12-23, which had a font size.
+   */
+  iconSize?: number;
+  /** Emoji, Sticker and Icon: clockwise turn in radians. */
+  rotation?: number;
   text?: string;
   /**
    * Where the Text tool's anchor sits on its box. "top-left" is TradingView's
@@ -245,6 +252,8 @@ export interface BaseDrawing
    * text does not shift.
    */
   textOrigin?: "top-left";
+  /** Text tool with `textWrap`: the width its lines wrap to, in px; default 200. */
+  textWrapWidth?: number;
   /**
    * Where the Rotated rectangle's third point measures its width from. "axis"
    * is TradingView's (new drawings: the first two points are the middle line);
@@ -263,7 +272,7 @@ export interface BaseDrawing
    * the curve runs through. Absent = along the curve, as older ones are saved.
    */
   pointOrder?: "ends-first";
-  /** Font size (px) for text / emoji annotations. Defaults to 13. */
+  /** Font size (px) of the text. Defaults to 13. */
   fontSize?: number;
   /** Line style: solid (default), dashed, or dotted. */
   lineStyle?: LineStyle;

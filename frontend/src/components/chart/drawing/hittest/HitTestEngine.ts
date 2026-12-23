@@ -41,8 +41,8 @@ export type HitBounds = WeakMap<Drawing, ReturnType<NonNullable<ReturnType<typeo
 
 /** Part of the drawing that was hit + pixel distance from pointer. */
 export type HitResult = {
-  /** Pointer over this part of the body; default "pointer". */
-  cursor?: "ew-resize";
+  /** Pointer over this part; default "pointer" on the body, the manifest's on a handle. */
+  cursor?: string;
   drawing: Drawing;
   /** "body" for line/area hit, or anchor label for handle hit. */
   target: "body" | `p${number}`;
@@ -50,8 +50,10 @@ export type HitResult = {
   anchorIndex?: number;
   /** Pixel distance from the pointer to the hit target. */
   distance: number;
-  /** The mouse hits this part of the body up to here; default the adapter's `mouseReach`. */
+  /** The mouse hits this part up to here; default the adapter's `mouseReach` or that of a handle. */
   reach?: number;
+  /** This part is there only while the drawing is selected. */
+  onlySelected?: true;
   /** The pointer is on a text of the drawing, or on "+ Add text" in its place. */
   onText?: true;
   /** Row of the Fibonacci level under the pointer. */
@@ -101,7 +103,7 @@ function isWithinReach(hit: HitResult, pointerType: string | undefined): boolean
   if (!isPrecise(pointerType)) return true;
   return hit.target === "body"
     ? hit.distance <= (hit.reach ?? getTool(hit.drawing.tool)?.mouseReach?.(hit.drawing) ?? LINE_REACH + (hit.drawing.lineWidth || 0) / 2)
-    : hit.distance <= pointerAnchorRadius(pointerType);
+    : hit.distance <= (hit.reach ?? pointerAnchorRadius(pointerType));
 }
 
 const NO_TEXTS: readonly PlacedText[] = [];
@@ -155,9 +157,10 @@ export function hitTest(
       if (px < left || px > right || py < top || py > bottom) continue;
     }
 
-    const held = !!options?.selectedDrawingIds?.has(d.id) && !!adapter.isInside?.(d, px, py, toX, toY);
+    const isSelected = !!options?.selectedDrawingIds?.has(d.id);
+    const held = isSelected && !!adapter.isInside?.(d, px, py, toX, toY);
     const painted = adapter.hitTest(d, px, py, toX, toY).filter(
-      (candidate) => isWithinReach(candidate, options?.pointerType) &&
+      (candidate) => isWithinReach(candidate, options?.pointerType) && (isSelected || !candidate.onlySelected) &&
         !(candidate.target === adapter.handleUnderText && texts.some(({ label }) => !label)),
     );
     if (held || text) painted.push({ drawing: d, target: "body", distance: 0 });
@@ -193,7 +196,7 @@ export function hitTest(
         .sort((a, b) => a.distance - b.distance);
       // The handles a hovering pointer sees are as live as a selected
       // drawing's: it is over the drawing when it hits one.
-      const selected = (options.selectedDrawingIds?.has(d.id) ?? false) ||
+      const selected = isSelected ||
         isPrecise(options.pointerType) ||
         adapter.hoverHandles === true;
 

@@ -7,7 +7,7 @@ import type { HitResult, HitTestProjector } from "../hittest/HitTestEngine";
  * "pointer" over the body, "default" over a point anchor, a resize arrow over
  * the 8 box handles and over the manifest's `anchorCursors` (Ellipse's and
  * Arc's minor-axis anchor), "grabbing" while the body is being dragged, "text"
- * over text that a click edits.
+ * over text that a click edits, a curved arrow beside a corner that turns.
  * Index order follows `BOX_HANDLES` (TOP_LEFT clockwise to LEFT_CENTER).
  */
 const BOX_HANDLE_CURSORS = [
@@ -32,6 +32,15 @@ export function resizeCursorForDirection(dx: number, dy: number): string {
   return "nesw-resize";
 }
 
+/** An arrow around the corner that points this way (y grows downwards): a drag turns the drawing. */
+export function turnCursorForDirection(dx: number, dy: number): string {
+  const degrees = Math.round((Math.atan2(dy, dx) * 180) / Math.PI) + 45;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate(${degrees} 12 12)" fill="#000" stroke="#fff" stroke-linejoin="round"><path d="${TURN_ARROW}"/></g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, grab`;
+}
+/** Points at both ends of an arc that bulges to the top right; the size of TradingView's. */
+const TURN_ARROW = "M3 8 8.6 3.4 8.6 6A9.4 9.4 0 0 1 18 15.4L20.6 15.4 16 21 11.6 15.4 14 15.4A5.4 5.4 0 0 0 8.6 10L8.6 12.4Z";
+
 /** A click on this part of the drawing, once selected, edits its text on the chart. */
 export function editsText(hit: Pick<HitResult, "drawing" | "target" | "onText" | "level">): boolean {
   return hit.onText === true &&
@@ -46,7 +55,7 @@ export function drawingHoverCursor(
 ): string | null {
   if (!hit) return null;
   if (onlySelected && editsText(hit)) return "text";
-  if (hit.target === "body") return hit.cursor ?? "pointer";
+  if (hit.cursor || hit.target === "body") return hit.cursor ?? "pointer";
   const index = Number(hit.target.slice(1));
   const definition = getDrawingToolManifestEntry(hit.drawing.tool);
   if (definition.handleProfile === "rect-8") return BOX_HANDLE_CURSORS[index] ?? "default";

@@ -25,6 +25,8 @@ export type SelectionSessionOutcome =
       drawing: Drawing;
       anchorIndex: number;
       mode: "move" | "resize";
+      /** Pointer of the part that was taken, if it has one of its own. */
+      cursor?: string;
       selectedDrawings?: Drawing[];
     };
 
@@ -94,6 +96,7 @@ export class SelectionSession {
       drawing: hit.drawing,
       anchorIndex: isMulti ? -1 : anchorIndex,
       mode: anchorIndex < 0 ? "move" : "resize",
+      cursor: hit.cursor,
       selectedDrawings: isMulti
         ? sample.drawings.filter((drawing) => sample.selectedDrawingIds.has(drawing.id))
         : undefined,

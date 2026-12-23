@@ -976,6 +976,7 @@ export function useDrawingInteractionManager(
             : drawingHoverCursor({
                 drawing: outcome.drawing,
                 target: `p${outcome.anchorIndex ?? 0}`,
+                cursor: outcome.cursor,
               }, toX, drawingToY(outcome.drawing)),
         );
 
@@ -983,7 +984,9 @@ export function useDrawingInteractionManager(
         // of other panes move by the same screen offset on their own scales.
         const transformOwner = drawingPaneOwner(outcome.drawing);
         transformOwnerRef.current = transformOwner;
-        const dragStart = projectionFor(transformOwner).fromEvent(e) ?? p;
+        const dragStart = projectionFor(transformOwner).fromEvent(
+          e, transformPointerProjection(getDrawingToolManifestEntry(outcome.drawing.tool), outcome.anchorIndex),
+        ) ?? p;
         const otherOwners = new Map<string, string | undefined>();
         for (const drawing of outcome.selectedDrawings ?? []) {
           const owner = drawingPaneOwner(drawing);
@@ -1249,6 +1252,9 @@ export function useDrawingInteractionManager(
             const settled = moved
               ? getTool(moved.tool)?.settleTransform?.(moved, pts, transformProjection(moved)) ?? null
               : null;
+            // A handle that was only clicked: nothing to undo.
+            if (moved && settled && Object.entries(settled).every(([key, value]) =>
+              JSON.stringify(moved[key as keyof Drawing]) === JSON.stringify(value))) continue;
             const movedData = moved && movedDataSnapshot(moved, pts, candles, symbol);
             changes.push({
               id,

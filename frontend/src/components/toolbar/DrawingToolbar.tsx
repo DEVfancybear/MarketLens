@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import { Star } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
+import { DragDots } from "@/components/toolbar/FloatingToolbarIcons";
 import { HideIcon, KeepDrawingIcon, LockIcon, MagnetIcon, RemoveIcon } from "@/components/toolbar/RailIcons";
 
 /** 52x38 slot; hover/active paint a 34x34 rounded box inside it (TradingView, measured 2026-12-09). */
@@ -20,7 +21,6 @@ import {
   keepDrawingModeAtom,
   setKeepDrawingModeAtom,
   drawingToolPreferencesAtom,
-  selectEmojiPickerItemAtom,
   setDrawingMagnetEnabledAtom,
   setDrawingMagnetModeAtom,
   setDrawingSnapToIndicatorsAtom,
@@ -137,7 +137,6 @@ function useLastUsed(): Record<string, DrawingTool> {
 
 export function DrawingToolbar() {
   const {
-    language,
     t: tr,
     drawingToolName,
     drawingGroupName,
@@ -149,7 +148,6 @@ export function DrawingToolbar() {
   const keepDrawing = useAtomValue(keepDrawingModeAtom);
   const setKeepDrawing = useSetAtom(setKeepDrawingModeAtom);
   const drawingPreferences = useAtomValue(drawingToolPreferencesAtom);
-  const selectEmojiItem = useSetAtom(selectEmojiPickerItemAtom);
   const setMagnetEnabled = useSetAtom(setDrawingMagnetEnabledAtom);
   const setMagnetMode = useSetAtom(setDrawingMagnetModeAtom);
   const setSnapToIndicators = useSetAtom(setDrawingSnapToIndicatorsAtom);
@@ -241,13 +239,10 @@ export function DrawingToolbar() {
 
         return (
           <div key={group.id} className="relative">
-            {/* Separator between groups */}
-
-            {/* Group button */}
             {/* TradingView pattern: the button activates the group's last-used
                 tool; the slim arrow on its right edge opens the flyout. */}
             <div
-              className="group/tool relative"
+              className="group/tool relative flex"
               ref={(el) => {
                 btnRefs.current[group.id] = el;
               }}
@@ -283,17 +278,7 @@ export function DrawingToolbar() {
                 const isIconPicker = group.id === "icons";
                 // TradingView: the card starts 1px right of the rail and 6px
                 // above the button, so the first row lines up with it.
-                const top = Math.max(
-                  8,
-                  Math.min(rect.top - (isIconPicker ? 0 : 6), window.innerHeight - 248),
-                );
-                const maxHeight = isIconPicker
-                  ? Math.max(240, window.innerHeight - top - 8)
-                  : window.innerHeight;
-                const pickerWidth = Math.max(
-                  300,
-                  Math.min(360, window.innerWidth - rect.right - 12),
-                );
+                const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - 248));
                 return createPortal(
                   <>
                     <div
@@ -307,42 +292,18 @@ export function DrawingToolbar() {
                     />
                     <div
                       data-chart-ui
-                      ref={isIconPicker ? undefined : (card) => keepFlyoutInWindow(card, rect)}
+                      ref={(card) => keepFlyoutInWindow(card, rect)}
                       role={isIconPicker ? undefined : "menu"}
                       aria-label={isIconPicker ? undefined : group.label}
-                      className={cn(
-                        "tv-menu fixed z-50",
-                        isIconPicker
-                          ? "overflow-hidden p-0"
-                          // The glass background is a ::before layer: it must not
-                          // live in the scrolling box or it scrolls away with the
-                          // rows (tall Shapes menu on a short window). The card
-                          // clips, the inner list scrolls.
-                          : "tv-menu-glass tv-tool-flyout flex flex-col",
-                      )}
-                      style={{
-                        left: rect.right + (isIconPicker ? 4 : 1),
-                        top,
-                        maxHeight,
-                        ...(isIconPicker
-                          ? {
-                              width: pickerWidth,
-                              height: Math.min(680, maxHeight),
-                            }
-                          : {}),
-                      }}
+                      // The glass background is a ::before layer: it must not
+                      // live in the scrolling box or it scrolls away with the
+                      // rows (tall Shapes menu on a short window). The card
+                      // clips, the inner list scrolls.
+                      className="tv-menu tv-menu-glass tv-tool-flyout fixed z-50 flex flex-col"
+                      style={{ left: rect.right + 1, top, maxHeight: window.innerHeight }}
                     >
                       {isIconPicker ? (
-                        <EmojiPickerPopover
-                          language={language}
-                          selection={drawingPreferences.emojiSelection}
-                          recents={drawingPreferences.emojiRecents}
-                          onSelect={(selection) => {
-                            selectEmojiItem(selection);
-                            setActiveTool("emoji");
-                            setOpenGroup(null);
-                          }}
-                        />
+                        <EmojiPickerPopover onPicked={() => setOpenGroup(null)} />
                       ) : (
                         <div data-tool-flyout-scroll className="tv-tool-flyout-scroll min-h-0 overflow-y-auto">
                           {group.tools.map((t, ti) => {
@@ -419,7 +380,7 @@ export function DrawingToolbar() {
           (TradingView's AI range / Measure / Zoom in block is not offered.) */}
       {PRIMARY_GROUP_ORDER.map((id) => groupById.get(id)).map((group) => group && renderGroup(group))}
       <div className="mx-auto my-1.5 h-px w-9 shrink-0 bg-(--menu-separator)" role="separator" />
-      <div ref={magnetAnchorRef} data-toolbar-flyout className="group/tool relative">
+      <div ref={magnetAnchorRef} data-toolbar-flyout className="group/tool relative flex">
         <IconButton variant="inset" className={TOGGLE_BUTTON_CLASS}
           label={`${tr("drawing.magnet")}: ${drawingPreferences.magnetEnabled ? `${tr(`drawing.magnet.${drawingPreferences.magnetMode}`)}${drawingPreferences.snapToIndicators ? ` + ${tr("drawing.indicators").toLowerCase()}` : ""}` : tr("drawing.magnet.off")}`}
           title={`${tr("drawing.magnetHint")} (Ctrl)`}
@@ -488,7 +449,7 @@ export function DrawingToolbar() {
         <LockIcon locked={drawingPreferences.lockDrawings} />
       </IconButton>
 
-      <div ref={hideAnchorRef} data-toolbar-flyout className="group/tool relative">
+      <div ref={hideAnchorRef} data-toolbar-flyout className="group/tool relative flex">
         <IconButton variant="inset" className={TOGGLE_BUTTON_CLASS}
           label={tr("drawing.hideAllFull")}
           title={tr(`drawing.${drawingPreferences.hideActive ? "showTip" : "hideTip"}.${drawingPreferences.hideScope}`)}
@@ -808,14 +769,7 @@ function FavoriteToolsPopup({
         title={t("drawing.moveFavorites")}
         aria-label={t("drawing.moveFavorites")}
       >
-        <svg viewBox="0 0 8 12" width="8" height="12" fill="currentColor" aria-hidden="true">
-          <rect width="2" height="2" rx="1" />
-          <rect width="2" height="2" rx="1" y="5" />
-          <rect width="2" height="2" rx="1" y="10" />
-          <rect width="2" height="2" rx="1" x="6" />
-          <rect width="2" height="2" rx="1" x="6" y="5" />
-          <rect width="2" height="2" rx="1" x="6" y="10" />
-        </svg>
+        <DragDots />
       </div>
       <div className="scrollbar-none flex min-w-0 items-stretch overflow-x-auto rounded-r-[6px]">
         {tools.map((tool, index) => {

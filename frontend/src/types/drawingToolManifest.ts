@@ -28,7 +28,7 @@ export const ALL_DRAWING_TOOL_IDS = [
   "horizRay", "vertical", "crossLine", "infoLine", "channel",
   "rectangle", "rotatedRect", "circle", "ellipse", "triangle",
   "polyline", "curve", "doubleCurve", "arc", "path", "fib",
-  "fibRetracement", "fibExtension", "text", "emoji", "long", "short",
+  "fibRetracement", "fibExtension", "text", "emoji", "sticker", "icon", "long", "short",
   "brush", "highlighter", "arrowMarker", "arrow", "arrowMarkUp",
   "arrowMarkDown", "arrowMarkLeft", "arrowMarkRight",
   "priceRange", "dateRange", "datePriceRange",
@@ -109,8 +109,12 @@ const SECTOR_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
   { field: "fillColor2", label: "Background color 2", icon: "fill", opacity: true },
 ];
 
-/** Image toolbar (tradingview.com 2026-12-04): Templates, Settings, Lock, Remove - no colour. */
-const IMAGE_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [];
+/** Image, Emoji and Sticker toolbar (tradingview.com 2026-12-04): Templates, Settings, Lock, Remove - no colour. */
+const NO_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [];
+/** Icon: the same with one colour, which its Style tab has too (tradingview.com, 2026-12-23). */
+const ICON_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
+  { field: "color", label: "Line tool backgrounds", icon: "fill" },
+];
 
 /** TradingView's position "Lines": #808080, 1 px (2026-12-03). */
 const POSITION_DEFAULTS = { lineWidth: 1, color: "#808080" } as const;
@@ -328,9 +332,10 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   readonly toolbarLineWidth?: boolean;
   /**
    * The drawing's size is stored in CSS px (Image): drags keep the pointer's
-   * position between bars so moving and resizing are smooth.
+   * position between bars so moving and resizing are smooth. "handles": it
+   * moves from bar to bar all the same (Emoji, Sticker, Icon).
    */
-  readonly pixelSized?: boolean;
+  readonly pixelSized?: boolean | "handles";
   /** Floating toolbar "Anchor drawing" toggle (TradingView Text tool). */
   readonly screenAnchorable?: boolean;
   /**
@@ -639,6 +644,17 @@ const PROFILE_OPTIONS = {
   toolbarColors: [],
   defaultProperties: { lineWidth: 2, color: "#dbdbdb" },
   settingsFeatures: ["study-inputs", "study-style", "coordinates", "visibility", "templates"],
+} as const satisfies Partial<DrawingToolManifestEntry>;
+
+/** Emoji, Sticker, Icon: the picker sets the picture; 72 px and upright (TradingView, 2026-12-23). */
+const ICON_OPTIONS = {
+  officialDocs: ["https://www.tradingview.com/support/solutions/43000662396-how-to-chart-with-emojis/"],
+  styleFamily: "text",
+  settingsProfile: "pattern",
+  pixelSized: "handles",
+  defaultProperties: { lineWidth: 2, color: "#2962ff", iconSize: 72 },
+  toolbarColors: NO_TOOLBAR_COLORS,
+  settingsFeatures: ["visibility", "templates"],
 } as const satisfies Partial<DrawingToolManifestEntry>;
 
 /** TradingView's seven Info-line statistics, in panel order. */
@@ -986,11 +1002,14 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("priceRange", "Price range", "measurements", "priceRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-horizontal", "stats", "label", "label-background"], stats: PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
   tool("dateRange", "Date range", "measurements", "dateRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-vertical", "stats", "label", "label-background"], stats: DATE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
   tool("datePriceRange", "Date and price range", "measurements", "datePriceRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "border", "background", "stats", "label", "label-background"], stats: DATE_PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
-  tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], section: "TEXT AND NOTES", styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor", screenAnchorable: true, defaultProperties: TEXT_DEFAULTS, settingsFeatures: ["text", "visibility", "templates"] }),
-  tool("emoji", "Emoji", "icons", "emoji", "one-point", 1, {
-    officialDocs: ["https://www.tradingview.com/support/solutions/43000662396-how-to-chart-with-emojis/"],
-    styleFamily: "text",
-    defaultProperties: { lineWidth: 2, text: "😊", fontSize: 32 },
+  tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], section: "TEXT AND NOTES", styleFamily: "text", overlayExtension: "text-editor", chartText: "edit", anchorCursors: ["ew-resize"], screenAnchorable: true, defaultProperties: TEXT_DEFAULTS, settingsFeatures: ["text", "visibility", "templates"] }),
+  tool("emoji", "Emoji", "icons", "emoji", "one-point", 1, ICON_OPTIONS),
+  tool("sticker", "Sticker", "icons", "emoji", "one-point", 1, ICON_OPTIONS),
+  tool("icon", "Icon", "icons", "emoji", "one-point", 1, {
+    ...ICON_OPTIONS,
+    patternSettings: { rows: ["color"] },
+    toolbarColors: ICON_TOOLBAR_COLORS,
+    settingsFeatures: ["pattern", "visibility", "templates"],
   }),
   tool("note", "Note", "annotations", "text", "one-point", 1, { preferredForCreation: false, officialDocs: ["https://www.tradingview.com/support/solutions/43000737571-note-drawing-tool/"], rollout: "phase8-wave-a", styleFamily: "text", overlayExtension: "text-editor" }),
   tool("priceNote", "Price note", "annotations", "text", "two-point", 2, { preferredForCreation: false, rollout: "phase8-wave-a", styleFamily: "text", chartText: "edit", angleAnchors: SEGMENT_ANGLES, settingsFeatures: ["line", "text", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
@@ -1001,7 +1020,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("priceLabel", "Price label", "annotations", "text", "one-point", 1, { preferredForCreation: false, officialDocs: ["https://www.tradingview.com/support/solutions/43000518083-price-label/"], rollout: "phase8-wave-a", styleFamily: "text", overlayExtension: "text-editor", alertProjection: "point-price" }),
   tool("signpost", "Signpost", "annotations", "text", "one-point", 1, { preferredForCreation: false, rollout: "phase8-wave-a", styleFamily: "text", overlayExtension: "text-editor" }),
   tool("flag", "Flag mark", "annotations", "text", "one-point", 1, { preferredForCreation: false, officialDocs: ["https://www.tradingview.com/support/solutions/43000518085-flag-mark-drawing-tool/"], rollout: "phase8-wave-a", styleFamily: "text", overlayExtension: "text-editor" }),
-  tool("image", "Image", "annotations", "image", "one-point", 1, { section: "CONTENT", rollout: "phase8-wave-d", contentKind: "image", styleFamily: "shape", settingsProfile: "image", handleProfile: "corner-box-4", overlayExtension: "image-upload", pixelSized: true, magnetEligible: false, defaultProperties: { lineWidth: 1, opacity: 1, content: { kind: "image" } }, toolbarFill: false, toolbarColors: IMAGE_TOOLBAR_COLORS, settingsFeatures: ["image", "visibility", "templates"] }),
+  tool("image", "Image", "annotations", "image", "one-point", 1, { section: "CONTENT", rollout: "phase8-wave-d", contentKind: "image", styleFamily: "shape", settingsProfile: "image", handleProfile: "corner-box-4", overlayExtension: "image-upload", pixelSized: true, magnetEligible: false, defaultProperties: { lineWidth: 1, opacity: 1, content: { kind: "image" } }, toolbarFill: false, toolbarColors: NO_TOOLBAR_COLORS, settingsFeatures: ["image", "visibility", "templates"] }),
   tool("socialEmbed", "X post / idea", "annotations", "text", "one-point", 1, { preferredForCreation: false, rollout: "phase8-wave-d", contentKind: "social", styleFamily: "text", overlayExtension: "text-editor" }),
 ] satisfies readonly DrawingToolManifestEntry[]);
 

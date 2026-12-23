@@ -388,7 +388,7 @@ function IndicatorMoreMenu({
       resetKey={`${state.id}:${state.x}:${state.y}`}
       onDismiss={onClose}
       consumeOutsidePointerDown={mobile}
-      className="tv-menu context-menu-pop fixed z-120 min-w-[240px]"
+      className="tv-menu tv-action-menu context-menu-pop fixed z-120"
       style={{
         left: layout.x,
         top: layout.y,

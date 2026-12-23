@@ -432,7 +432,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   session with the empty initial text and the empty-text rule removed the drawing.
 - Do: pass `onDraftChangeAction` to every editor DrawingLayer renders (`TextBoxEditor` and the legacy
   `TextEditor`); a press outside, blur and Escape all commit the latest draft through one guarded path.
-- Where: `chart/DrawingLayer.tsx`, `drawing/TextBoxEditor.tsx`. Added: 2026-12-04.
+- A new Text is one history step: `TextEditSession` with `isNew` creates it when the typing ends. A Text left empty stays selected until
+  it is deselected and then goes without a step (`emptyTextRef`).
+- Where: `chart/DrawingLayer.tsx`, `drawing/TextBoxEditor.tsx`, `interaction/TextEditSession.ts`. Added: 2026-12-04, 2026-12-23.
 
 ### Pixel-sized tools settle their size on commit
 - Symptom: resizing an Image by a corner moved it or jumped by a bar; the stored box drifted.
@@ -441,8 +443,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: mark the tool `pixelSized` in the manifest (drag projection keeps sub-bar time), let `moveAnchor`
   return live `[centre, pointer]` points, and turn them back into `{points:[centre], imageSize}` in the
   adapter's `settleTransform`; the manager merges that patch into the undoable commit.
-- Where: `tools/plugins/ImageTool.ts`, `DrawingInteractionManager.handleUp`, `tests/drawing/textImageTools.test.ts`.
-  Added: 2026-12-04.
+- A drag that compares the pointer with where it began (scale, turn) needs both read by the same projection: `dragStart` taken at whole bars and
+  the pointer between bars made an icon jump at the first pixel.
+- Where: `tools/plugins/{ImageTool,IconTools}.ts`, `DrawingInteractionManager.handleUp`, `tests/drawing/{textImageTools,iconTools}.test.ts`.
+  Added: 2026-12-04, 2026-12-23.
+
+### Scale one font on the canvas instead of setting a new font size every frame
+- Symptom: scaling an Icon by its corner took 4.4 ms a frame, moving it 0.2 ms.
+- Cause: every fractional `ctx.font` size is a new font for the browser, with its own outlines.
+- Do: draw at one size and `g.scale()` (0.3 ms). Measure a glyph's ink once per glyph at that size.
+- Where: `tools/plugins/IconTools.ts` (`FONT_PX`, `inkOf`). Added: 2026-12-23.
 
 ### Handle clipboard pictures in the `paste` event, never in the Ctrl+V keydown
 - Symptom: Ctrl+V of a screenshot did nothing.

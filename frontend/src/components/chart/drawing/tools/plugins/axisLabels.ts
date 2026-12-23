@@ -306,7 +306,7 @@ export function drawSelectionAxisMarkers(
   if (!proj.priceScaleWidth || !proj.timeScaleHeight) return;
   const definition = getDrawingToolManifestEntry(drawing.tool);
   if (definition.handleProfile === "position-6") return; // owns its own scale bands
-  const points = displayedPoints(drawing, proj.toX).slice(0, definition.maxPoints ?? drawing.points.length);
+  const points = displayedPoints(drawing, proj.toX).slice(0, definition.maxPoints ?? (definition.creationMode === "one-point" ? 1 : drawing.points.length));
   const right = paneRight(proj);
   const bottom = paneBottom(proj);
   // Freehand strokes (Brush/Highlighter) store every sample: TradingView shows

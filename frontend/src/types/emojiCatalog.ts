@@ -1,26 +1,13 @@
-export type EmojiPickerKind = "emoji" | "sticker" | "icon";
+import { EMOJI_LIST } from "./emojiList";
 
-export type EmojiCategoryId =
-  | "recent"
-  | "smileys"
-  | "animals"
-  | "food"
-  | "activities"
-  | "travel"
-  | "objects"
-  | "symbols"
-  | "flags";
+/** The tabs of the picker. Each places a drawing tool of the same name. */
+export const EMOJI_KINDS = ["emoji", "sticker", "icon"] as const;
+export type EmojiPickerKind = (typeof EMOJI_KINDS)[number];
 
 export interface EmojiCatalogItem {
   readonly kind: EmojiPickerKind;
   readonly value: string;
   readonly label: string;
-}
-
-export interface EmojiCatalogSection {
-  readonly id: Exclude<EmojiCategoryId, "recent">;
-  readonly label: string;
-  readonly items: readonly EmojiCatalogItem[];
 }
 
 export interface EmojiPickerSelection {
@@ -29,181 +16,11 @@ export interface EmojiPickerSelection {
 }
 
 export const MAX_EMOJI_RECENTS = 24;
-export const DEFAULT_EMOJI_SELECTION: EmojiPickerSelection = {
-  kind: "emoji",
-  value: "😊",
-};
 
-function items(
-  kind: EmojiPickerKind,
-  values: readonly string[],
-): readonly EmojiCatalogItem[] {
-  return values.map((value) => ({ kind, value, label: value }));
-}
+const labelled = (kind: EmojiPickerKind, items: readonly (readonly [value: string, label: string])[]) =>
+  items.map(([value, label]) => ({ kind, value, label }));
 
-export const EMOJI_CATALOG_SECTIONS: readonly EmojiCatalogSection[] = [
-  {
-    id: "smileys",
-    label: "Smileys & people",
-    items: items("emoji", [
-      "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "🥲",
-      "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰", "😘",
-      "😗", "😙", "😚", "😋", "😛", "😝", "😜", "🤪", "🤨",
-      "🧐", "🤓", "😎", "🥸", "🤩", "🥳", "🙂‍↕️", "😏", "😒",
-      "😞", "😔", "😟", "😕", "🙁", "☹️", "😣", "😖", "😫",
-      "😩", "🥺", "😢", "😭", "😤", "😠", "😡", "🤬", "🤯",
-      "😳", "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗",
-      "🤔", "🫣", "🤭", "🫢", "🫡", "🤫", "🫠", "🤥", "😶",
-      "😐", "😑", "😬", "🙄", "😯", "😦", "😧", "😮", "😲",
-      "🥱", "😴", "🤤", "😪", "😵", "🤐", "🥴", "🤢", "🤮",
-      "🤧", "😷", "🤒", "🤕", "🤑", "🤠", "😈", "👿", "👻",
-      "💀", "☠️", "👽", "🤖", "💩", "😺", "😸", "😹", "😻",
-      "😼", "😽", "🙀", "😿", "😾", "👋", "🤚", "🖐️", "✋",
-      "🖖", "🫱", "🫲", "👌", "🤌", "🤏", "✌️", "🤞", "🫰",
-      "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇", "☝️", "👍",
-      "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "🫶", "👐",
-      "🤲", "🤝", "🙏", "✍️", "💅", "🤳", "💪", "🦾", "🧠",
-      "👀", "👁️", "👄", "🫦", "💋", "👤", "👥", "🫂",
-    ]),
-  },
-  {
-    id: "animals",
-    label: "Animals & nature",
-    items: items("emoji", [
-      "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐻‍❄️",
-      "🐨", "🐯", "🦁", "🐮", "🐷", "🐽", "🐸", "🐵", "🙈",
-      "🙉", "🙊", "🐒", "🐔", "🐧", "🐦", "🐤", "🦆", "🦅",
-      "🦉", "🦇", "🐺", "🐗", "🐴", "🦄", "🐝", "🪲", "🐞",
-      "🦋", "🐌", "🐛", "🪱", "🐜", "🕷️", "🦂", "🐢", "🐍",
-      "🦎", "🐙", "🦑", "🦀", "🦞", "🦐", "🐠", "🐟", "🐡",
-      "🦈", "🐬", "🐳", "🐋", "🦭", "🐊", "🐅", "🐆", "🦓",
-      "🦬", "🐂", "🐃", "🐄", "🐎", "🐖", "🐏", "🐑", "🦙",
-      "🐐", "🦌", "🐘", "🦏", "🦛", "🦒", "🦘", "🦥", "🦦",
-      "🦨", "🦡", "🐾", "🐉", "🐲", "🌵", "🎄", "🌲", "🌳",
-      "🌴", "🪵", "🌱", "🌿", "☘️", "🍀", "🎍", "🪴", "🌷",
-      "🌹", "🌺", "🌸", "🌼", "🌻", "🌞", "🌝", "🌚", "🌙",
-      "⭐", "🌟", "✨", "⚡", "🔥", "🌈", "☀️", "☁️", "❄️",
-      "☃️", "💨", "💧", "🌊",
-    ]),
-  },
-  {
-    id: "food",
-    label: "Food & drink",
-    items: items("emoji", [
-      "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓",
-      "🫐", "🍈", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅",
-      "🍆", "🥑", "🥦", "🥬", "🥒", "🌶️", "🫑", "🌽", "🥕",
-      "🫒", "🧄", "🧅", "🥔", "🍠", "🥐", "🥯", "🍞", "🥖",
-      "🥨", "🧀", "🥚", "🍳", "🧈", "🥞", "🧇", "🥓", "🥩",
-      "🍗", "🍖", "🌭", "🍔", "🍟", "🍕", "🫓", "🥪", "🥙",
-      "🧆", "🌮", "🌯", "🫔", "🥗", "🥘", "🫕", "🥫", "🍝",
-      "🍜", "🍲", "🍛", "🍣", "🍱", "🥟", "🦪", "🍤", "🍙",
-      "🍚", "🍘", "🍥", "🥠", "🥮", "🍢", "🍡", "🍧", "🍨",
-      "🍦", "🥧", "🧁", "🍰", "🎂", "🍮", "🍭", "🍬", "🍫",
-      "🍿", "🍩", "🍪", "🌰", "🥜", "🍯", "🥛", "☕", "🫖",
-      "🍵", "🧃", "🥤", "🧋", "🍺", "🍻", "🥂", "🍷", "🥃",
-      "🍸", "🍹", "🧉", "🍾",
-    ]),
-  },
-  {
-    id: "activities",
-    label: "Activities",
-    items: items("emoji", [
-      "⚽", "🏀", "🏈", "⚾", "🥎", "🎾", "🏐", "🏉", "🥏",
-      "🎱", "🪀", "🏓", "🏸", "🏒", "🏑", "🥍", "🏏", "🪃",
-      "🥅", "⛳", "🪁", "🏹", "🎣", "🤿", "🥊", "🥋", "🎽",
-      "🛹", "🛼", "🛷", "⛸️", "🥌", "🎿", "⛷️", "🏂", "🏋️",
-      "🤼", "🤸", "⛹️", "🤺", "🤾", "🏌️", "🏇", "🧘", "🏄",
-      "🏊", "🤽", "🚣", "🧗", "🚵", "🚴", "🏆", "🥇", "🥈",
-      "🥉", "🏅", "🎖️", "🏵️", "🎗️", "🎫", "🎟️", "🎪", "🤹",
-      "🎭", "🩰", "🎨", "🎬", "🎤", "🎧", "🎼", "🎹", "🥁",
-      "🎷", "🎺", "🎸", "🪕", "🎻", "🎲", "♟️", "🎯", "🎳",
-      "🎮", "🎰", "🧩",
-    ]),
-  },
-  {
-    id: "travel",
-    label: "Travel & places",
-    items: items("emoji", [
-      "🚗", "🚕", "🚙", "🚌", "🚎", "🏎️", "🚓", "🚑", "🚒",
-      "🚐", "🛻", "🚚", "🚛", "🚜", "🛵", "🏍️", "🛺", "🚲",
-      "🛴", "🚨", "🚔", "🚍", "🚘", "🚖", "🚡", "🚠", "🚟",
-      "🚃", "🚋", "🚞", "🚝", "🚄", "🚅", "🚈", "🚂", "🚆",
-      "🚇", "🚊", "🚉", "✈️", "🛫", "🛬", "🛩️", "💺", "🛰️",
-      "🚀", "🛸", "🚁", "🛶", "⛵", "🚤", "🛥️", "🛳️", "⛴️",
-      "🚢", "⚓", "🪝", "⛽", "🚧", "🚦", "🚥", "🗺️", "🗿",
-      "🗽", "🗼", "🏰", "🏯", "🏟️", "🎡", "🎢", "🎠", "⛲",
-      "⛱️", "🏖️", "🏝️", "🏜️", "🌋", "⛰️", "🏕️", "🏠", "🏢",
-      "🏦", "🏨", "🏪", "🏫", "🏛️", "⛪", "🕌", "🕍", "⛩️",
-      "🌅", "🌄", "🌠", "🎇", "🎆", "🌇", "🌆", "🌃", "🌌",
-      "🌍", "🌎", "🌏", "🪐",
-    ]),
-  },
-  {
-    id: "objects",
-    label: "Objects",
-    items: items("emoji", [
-      "⌚", "📱", "📲", "💻", "⌨️", "🖥️", "🖨️", "🖱️", "🕹️",
-      "🗜️", "💽", "💾", "💿", "📀", "📼", "📷", "📸", "📹",
-      "🎥", "📽️", "🎞️", "📞", "☎️", "📟", "📠", "📺", "📻",
-      "🎙️", "🎚️", "🎛️", "🧭", "⏱️", "⏲️", "⏰", "🕰️", "⌛",
-      "⏳", "📡", "🔋", "🪫", "🔌", "💡", "🔦", "🕯️", "🧯",
-      "🛢️", "💸", "💵", "💴", "💶", "💷", "🪙", "💰", "💳",
-      "💎", "⚖️", "🪜", "🧰", "🔧", "🔨", "⚒️", "🛠️", "⛏️",
-      "🪓", "🪚", "🔩", "⚙️", "🧱", "⛓️", "🧲", "🔫", "💣",
-      "🧨", "🔪", "🛡️", "🚬", "⚰️", "⚱️", "🏺", "🔮",
-      "📿", "🧿", "💈", "⚗️", "🔭", "🔬", "🕳️", "🩹", "🩺",
-      "💊", "💉", "🧬", "🦠", "🧹", "🧺", "🧻", "🪣", "🧼",
-      "🪥", "🛒", "🎁", "🎈", "🎏", "🎀", "🎊", "🎉", "🪄",
-      "📌", "📍", "📎", "🖇️", "📏", "📐", "✂️", "🗃️", "🗄️",
-      "🗑️", "🔒", "🔓", "🔑", "🗝️", "🔔", "🔕", "📣", "📢",
-    ]),
-  },
-  {
-    id: "symbols",
-    label: "Symbols",
-    items: items("emoji", [
-      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎",
-      "💔", "❤️‍🔥", "💕", "💞", "💓", "💗", "💖", "💘", "💝",
-      "💟", "☮️", "✝️", "☪️", "🕉️", "☸️", "✡️", "🔯", "🕎",
-      "☯️", "☦️", "🛐", "⛎", "♈", "♉", "♊", "♋", "♌",
-      "♍", "♎", "♏", "♐", "♑", "♒", "♓", "🆔", "⚛️",
-      "☢️", "☣️", "📴", "📳", "🈶", "🈚", "🈸", "🈺", "🈷️",
-      "✴️", "🆚", "💮", "🉐", "㊙️", "㊗️", "🈴", "🈵", "🈹",
-      "🈲", "🅰️", "🅱️", "🆎", "🆑", "🅾️", "🆘", "❌", "⭕",
-      "🛑", "⛔", "📛", "🚫", "💯", "💢", "♨️", "🚷", "🚯",
-      "🚳", "🚱", "🔞", "📵", "⚠️", "❗", "❕", "❓", "❔",
-      "‼️", "⁉️", "🔅", "🔆", "〽️", "⚜️", "🔱", "✅", "☑️",
-      "✔️", "❎", "➕", "➖", "➗", "✖️", "♾️", "™️", "©️",
-      "®️", "〰️", "➰", "➿", "🔚", "🔙", "🔛", "🔝", "🔜",
-      "⬆️", "↗️", "➡️", "↘️", "⬇️", "↙️", "⬅️", "↖️", "↕️",
-      "↔️", "🔄", "↩️", "↪️", "⤴️", "⤵️", "#️⃣", "*️⃣", "0️⃣",
-      "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣",
-      "🔟", "▶️", "⏸️", "⏯️", "⏹️", "⏺️", "⏭️", "⏮️", "⏩",
-      "⏪", "🔀", "🔁", "🔂", "◀️", "🔼", "🔽", "🔘", "🔴",
-      "🟠", "🟡", "🟢", "🔵", "🟣", "🟤", "⚫", "⚪", "🟥",
-      "🟧", "🟨", "🟩", "🟦", "🟪", "🟫", "⬛", "⬜", "🔶",
-      "🔷", "🔸", "🔹", "🔺", "🔻", "💠", "🔳", "🔲",
-    ]),
-  },
-  {
-    id: "flags",
-    label: "Flags",
-    items: items("emoji", [
-      "🏁", "🚩", "🎌", "🏴", "🏳️", "🏳️‍🌈", "🏳️‍⚧️", "🏴‍☠️",
-      "🇺🇳", "🇺🇸", "🇨🇦", "🇲🇽", "🇧🇷", "🇦🇷", "🇨🇱", "🇨🇴",
-      "🇬🇧", "🇮🇪", "🇫🇷", "🇩🇪", "🇮🇹", "🇪🇸", "🇵🇹", "🇳🇱",
-      "🇧🇪", "🇨🇭", "🇦🇹", "🇵🇱", "🇺🇦", "🇸🇪", "🇳🇴", "🇩🇰",
-      "🇫🇮", "🇮🇸", "🇬🇷", "🇹🇷", "🇷🇴", "🇨🇿", "🇭🇺", "🇪🇺",
-      "🇯🇵", "🇰🇷", "🇨🇳", "🇭🇰", "🇹🇼", "🇸🇬", "🇲🇾", "🇹🇭",
-      "🇻🇳", "🇮🇩", "🇵🇭", "🇮🇳", "🇵🇰", "🇧🇩", "🇱🇰", "🇳🇵",
-      "🇦🇺", "🇳🇿", "🇿🇦", "🇪🇬", "🇳🇬", "🇰🇪", "🇲🇦", "🇸🇦",
-      "🇦🇪", "🇶🇦", "🇮🇱",
-    ]),
-  },
-];
-
-export const STICKER_CATALOG: readonly EmojiCatalogItem[] = [
+const STICKERS = labelled("sticker", [
   ["🐂📈", "Bull market"],
   ["🐻📉", "Bear market"],
   ["🚀🌕", "To the moon"],
@@ -252,105 +69,109 @@ export const STICKER_CATALOG: readonly EmojiCatalogItem[] = [
   ["💡⚡", "Strong signal"],
   ["❤️‍🔥📈", "Love this setup"],
   ["🏁🏆", "Trade complete"],
-].map(([value, label]) => ({ kind: "sticker", value, label }));
+]);
 
-const TEXT_PRESENTATION = "\uFE0E";
+/** Signs in the colour of the drawing: \uFE0E keeps them out of the colour font. */
+const signs = (items: readonly (readonly [value: string, label: string])[]) =>
+  labelled("icon", items.map(([value, label]) => [`${value}\uFE0E`, label] as const));
 
-export const ICON_CATALOG: readonly EmojiCatalogItem[] = [
-  ["★", "Filled star"], ["☆", "Star"], ["●", "Filled circle"], ["○", "Circle"],
-  ["■", "Filled square"], ["□", "Square"], ["▲", "Triangle up"], ["△", "Triangle up outline"],
-  ["▼", "Triangle down"], ["▽", "Triangle down outline"], ["◆", "Diamond"], ["◇", "Diamond outline"],
-  ["⬟", "Pentagon"], ["⬢", "Hexagon"], ["✚", "Plus"], ["✖", "Cross"],
-  ["✓", "Check"], ["✔", "Heavy check"], ["✕", "Close"], ["!", "Exclamation"],
-  ["?", "Question"], ["$", "Dollar"], ["€", "Euro"], ["¥", "Yen"],
-  ["₿", "Bitcoin"], ["↑", "Arrow up"], ["↓", "Arrow down"], ["←", "Arrow left"],
-  ["→", "Arrow right"], ["↗", "Arrow up right"], ["↘", "Arrow down right"], ["↔", "Horizontal arrows"],
-  ["↕", "Vertical arrows"], ["➜", "Arrow"], ["➤", "Arrow head"], ["∞", "Infinity"],
-  ["≈", "Approximately"], ["≠", "Not equal"], ["≤", "Less or equal"], ["≥", "Greater or equal"],
-  ["+", "Plus"], ["−", "Minus"], ["×", "Multiply"], ["÷", "Divide"],
-  ["%", "Percent"], ["#", "Hash"], ["@", "At"], ["&", "Ampersand"],
-  ["⚑", "Filled flag"], ["⚐", "Flag"], ["⚡", "Lightning"], ["☀", "Sun"],
-  ["☁", "Cloud"], ["☂", "Umbrella"], ["☃", "Snowman"], ["☎", "Phone"],
-  ["✉", "Envelope"], ["⚙", "Gear"], ["⌂", "Home"], ["⌁", "Wave"],
-  ["⌘", "Command"], ["⌛", "Hourglass"], ["♠", "Spade"], ["♣", "Club"],
-  ["♥", "Heart"], ["♦", "Diamond suit"], ["♫", "Music"], ["☯", "Yin yang"],
-].map(([value, label]) => ({
-  kind: "icon",
-  value: `${value}${TEXT_PRESENTATION}`,
-  label,
-}));
+const ICONS = {
+  gestures: signs([
+    ["☺", "Smile"], ["☻", "Filled smile"], ["☹", "Frown"], ["☝", "Point up"], ["☟", "Point down"], ["☜", "Point left"], ["☞", "Point right"], ["✌", "Victory"], ["✍", "Writing"],
+  ]),
+  signs: signs([
+    ["⚐", "Flag"], ["⚑", "Filled flag"], ["♥", "Heart"], ["♡", "Heart outline"], ["★", "Filled star"], ["☆", "Star"], ["☑", "Checked box"], ["✓", "Check"], ["✔", "Heavy check"],
+    ["✕", "Close"], ["✖", "Cross"], ["✚", "Plus"], ["●", "Filled circle"], ["○", "Circle"], ["■", "Filled square"], ["□", "Square"], ["◆", "Diamond"], ["◇", "Diamond outline"],
+    ["▲", "Triangle up"], ["△", "Triangle up outline"], ["▼", "Triangle down"], ["▽", "Triangle down outline"], ["⬟", "Pentagon"], ["⬢", "Hexagon"], ["⚠", "Warning"], ["!", "Exclamation"], ["?", "Question"],
+    ["+", "Plus"], ["−", "Minus"], ["×", "Multiply"], ["÷", "Divide"], ["≈", "Approximately"], ["≠", "Not equal"], ["≤", "Less or equal"], ["≥", "Greater or equal"], ["∞", "Infinity"],
+    ["%", "Percent"], ["#", "Hash"], ["@", "At"], ["&", "Ampersand"], ["♠", "Spade"], ["♣", "Club"], ["♦", "Diamond suit"], ["♫", "Music"], ["☯", "Yin yang"],
+    ["⌘", "Command"], ["⌁", "Wave"],
+  ]),
+  nature: signs([["☀", "Sun"], ["☁", "Cloud"], ["☂", "Umbrella"], ["☃", "Snowman"], ["❄", "Snowflake"], ["☾", "Moon"], ["⚡", "Lightning"], ["✿", "Flower"]]),
+  currency: signs([["€", "Euro"], ["£", "Pound"], ["$", "Dollar"], ["₹", "Rupee"], ["¥", "Yen"], ["₽", "Ruble"], ["₩", "Won"], ["₺", "Lira"], ["₿", "Bitcoin"]]),
+  things: signs([["⌂", "Home"], ["⚙", "Gear"], ["✉", "Envelope"], ["☎", "Phone"], ["⌛", "Hourglass"], ["✂", "Scissors"], ["✎", "Pencil"], ["⚓", "Anchor"], ["⚖", "Scales"]]),
+  arrows: signs([
+    ["↑", "Arrow up"], ["↓", "Arrow down"], ["←", "Arrow left"], ["→", "Arrow right"], ["↗", "Arrow up right"], ["↘", "Arrow down right"], ["↖", "Arrow up left"], ["↙", "Arrow down left"], ["↔", "Horizontal arrows"],
+    ["↕", "Vertical arrows"], ["➜", "Arrow"], ["➤", "Arrow head"], ["⇧", "Wide arrow up"], ["⇩", "Wide arrow down"], ["⇦", "Wide arrow left"], ["⇨", "Wide arrow right"], ["↺", "Turn left"], ["↻", "Turn right"],
+  ]),
+};
 
-const catalogByKey = new Map<string, EmojiCatalogItem>();
-const catalogSelectionByValue = new Map<string, EmojiPickerSelection>();
-for (const section of EMOJI_CATALOG_SECTIONS) {
-  for (const item of section.items) {
-    catalogByKey.set(`${item.kind}:${item.value}`, item);
-    catalogSelectionByValue.set(item.value, {
-      kind: item.kind,
-      value: item.value,
-    });
-  }
+const emoji = (section: keyof typeof EMOJI_LIST) =>
+  EMOJI_LIST[section].trim().split(/\s+/).map((value): EmojiCatalogItem => ({ kind: "emoji", value, label: value }));
+
+/** Tabs and headings of the picker, in TradingView's order (2026-12-23). */
+export const EMOJI_SECTIONS = {
+  emoji: [
+    { id: "smileys", label: "Smiles & people", items: emoji("smileys") },
+    { id: "animals", label: "Animals & nature", items: emoji("animals") },
+    { id: "food", label: "Food & drink", items: emoji("food") },
+    { id: "activities", label: "Activity", items: emoji("activities") },
+    { id: "travel", label: "Travel & places", items: emoji("travel") },
+    { id: "objects", label: "Objects", items: emoji("objects") },
+    { id: "symbols", label: "Symbols", items: emoji("symbols") },
+    { id: "flags", label: "Flags", items: emoji("flags") },
+  ],
+  sticker: [{ id: "stickers", label: "MarketLens", items: STICKERS }],
+  icon: [
+    { id: "gestures", label: "Gestures & smileys", items: ICONS.gestures },
+    { id: "signs", label: "Symbols & flags", items: ICONS.signs },
+    { id: "nature", label: "Nature", items: ICONS.nature },
+    { id: "currency", label: "Currency", items: ICONS.currency },
+    { id: "things", label: "Objects", items: ICONS.things },
+    { id: "arrows", label: "Arrows", items: ICONS.arrows },
+  ],
+} as const satisfies Record<EmojiPickerKind, readonly EmojiCatalogSection[]>;
+
+export interface EmojiCatalogSection {
+  readonly id: string;
+  readonly label: string;
+  readonly items: readonly EmojiCatalogItem[];
 }
-for (const item of [...STICKER_CATALOG, ...ICON_CATALOG]) {
-  catalogByKey.set(`${item.kind}:${item.value}`, item);
-  catalogSelectionByValue.set(item.value, {
-    kind: item.kind,
-    value: item.value,
-  });
+
+export type EmojiSectionId = (typeof EMOJI_SECTIONS)[EmojiPickerKind][number]["id"];
+
+const catalog = new Map<string, EmojiCatalogItem>(EMOJI_KINDS.flatMap((kind) =>
+  EMOJI_SECTIONS[kind].flatMap(({ items }) => items.map((item) => [`${kind}:${item.value}`, item] as const))));
+
+const DEFAULT_VALUES: Record<EmojiPickerKind, string> = { emoji: "😀", sticker: "🐂📈", icon: "☺\uFE0E" };
+
+/** The picture of a tool nothing was picked for. */
+export const defaultEmojiValue = (kind: EmojiPickerKind): string => DEFAULT_VALUES[kind];
+
+export const DEFAULT_EMOJI_SELECTION: EmojiPickerSelection = { kind: "emoji", value: DEFAULT_VALUES.emoji };
+
+export function isEmojiKind(value: unknown): value is EmojiPickerKind {
+  return (EMOJI_KINDS as readonly unknown[]).includes(value);
 }
 
-export function getEmojiCatalogItem(
-  selection: EmojiPickerSelection,
-): EmojiCatalogItem | undefined {
-  return catalogByKey.get(`${selection.kind}:${selection.value}`);
+export function getEmojiCatalogItem(selection: EmojiPickerSelection): EmojiCatalogItem | undefined {
+  return catalog.get(`${selection.kind}:${selection.value}`);
 }
 
-export function findEmojiCatalogSelection(
-  value: string,
-): EmojiPickerSelection | undefined {
-  return catalogSelectionByValue.get(value);
+/** The tab a picture is from; a saved emoji the picker no longer has is still an emoji. */
+export function emojiKindOf(value: string): EmojiPickerKind {
+  return EMOJI_KINDS.find((kind) => getEmojiCatalogItem({ kind, value })) ?? "emoji";
 }
 
 export function normalizeEmojiRecents(value: unknown): EmojiPickerSelection[] {
   if (!Array.isArray(value)) return [];
-  const result: EmojiPickerSelection[] = [];
-  const seen = new Set<string>();
-  for (const candidate of value) {
-    if (
-      typeof candidate !== "object" ||
-      candidate === null ||
-      !("kind" in candidate) ||
-      !("value" in candidate)
-    ) {
-      continue;
-    }
-    const kind = candidate.kind;
-    const itemValue = candidate.value;
-    if (
-      (kind !== "emoji" && kind !== "sticker" && kind !== "icon") ||
-      typeof itemValue !== "string"
-    ) {
-      continue;
-    }
-    const selection = { kind, value: itemValue } satisfies EmojiPickerSelection;
-    const key = `${kind}:${itemValue}`;
-    if (seen.has(key) || !getEmojiCatalogItem(selection)) continue;
-    seen.add(key);
-    result.push(selection);
-    if (result.length >= MAX_EMOJI_RECENTS) break;
+  const result = new Map<string, EmojiPickerSelection>();
+  for (const candidate of value as unknown[]) {
+    if (typeof candidate !== "object" || candidate === null) continue;
+    const { kind, value: picked } = candidate as Partial<EmojiPickerSelection>;
+    if (!isEmojiKind(kind) || typeof picked !== "string") continue;
+    const selection = { kind, value: picked };
+    if (!getEmojiCatalogItem(selection)) continue;
+    const key = `${kind}:${picked}`;
+    if (!result.has(key)) result.set(key, selection);
+    if (result.size >= MAX_EMOJI_RECENTS) break;
   }
-  return result;
+  return [...result.values()];
 }
 
 export function pushEmojiRecent(
   recents: readonly EmojiPickerSelection[],
   selection: EmojiPickerSelection,
 ): EmojiPickerSelection[] {
-  return normalizeEmojiRecents([
-    selection,
-    ...recents.filter(
-      (recent) =>
-        recent.kind !== selection.kind || recent.value !== selection.value,
-    ),
-  ]);
+  return normalizeEmojiRecents([selection, ...recents]);
 }

@@ -3,45 +3,38 @@ import { test } from "node:test";
 
 import {
   DEFAULT_EMOJI_SELECTION,
-  EMOJI_CATALOG_SECTIONS,
+  defaultEmojiValue,
+  EMOJI_KINDS,
+  EMOJI_SECTIONS,
+  type EmojiCatalogItem,
+  emojiKindOf,
   getEmojiCatalogItem,
-  ICON_CATALOG,
   MAX_EMOJI_RECENTS,
   normalizeEmojiRecents,
   pushEmojiRecent,
-  STICKER_CATALOG,
 } from "../../src/types/emojiCatalog";
 
-test("icons picker exposes the TradingView-style catalog surfaces", () => {
-  assert.deepEqual(
-    EMOJI_CATALOG_SECTIONS.map((section) => section.id),
-    [
-      "smileys",
-      "animals",
-      "food",
-      "activities",
-      "travel",
-      "objects",
-      "symbols",
-      "flags",
-    ],
-  );
-  assert.ok(
-    EMOJI_CATALOG_SECTIONS.reduce(
-      (total, section) => total + section.items.length,
-      0,
-    ) > 500,
-  );
-  assert.ok(STICKER_CATALOG.length >= 40);
-  assert.ok(ICON_CATALOG.length >= 60);
-  assert.ok(getEmojiCatalogItem(DEFAULT_EMOJI_SELECTION));
+const allItems = EMOJI_KINDS.flatMap((kind) =>
+  EMOJI_SECTIONS[kind].flatMap(({ items }): readonly EmojiCatalogItem[] => items));
 
-  const keys = [
-    ...EMOJI_CATALOG_SECTIONS.flatMap((section) => section.items),
-    ...STICKER_CATALOG,
-    ...ICON_CATALOG,
-  ].map((item) => `${item.kind}:${item.value}`);
-  assert.equal(new Set(keys).size, keys.length);
+test("the picker has TradingView's tabs, headings and emoji", () => {
+  const headings = EMOJI_KINDS.map((kind) => EMOJI_SECTIONS[kind].map(({ label }) => label));
+  assert.deepEqual(headings, [
+    ["Smiles & people", "Animals & nature", "Food & drink", "Activity", "Travel & places", "Objects", "Symbols", "Flags"],
+    ["MarketLens"],
+    ["Gestures & smileys", "Symbols & flags", "Nature", "Currency", "Objects", "Arrows"],
+  ]);
+  // Counted in TradingView's picker, 2026-12-23.
+  assert.deepEqual(EMOJI_SECTIONS.emoji.map(({ items }) => items.length), [395, 183, 114, 111, 125, 247, 288, 257]);
+  assert.equal(new Set(allItems.map(({ kind, value }) => `${kind}:${value}`)).size, allItems.length);
+});
+
+test("every tab has a picture to start with, and a picture knows its tab", () => {
+  for (const kind of EMOJI_KINDS) {
+    assert.ok(getEmojiCatalogItem({ kind, value: defaultEmojiValue(kind) }), kind);
+    assert.equal(emojiKindOf(defaultEmojiValue(kind)), kind);
+  }
+  assert.equal(emojiKindOf("🫠"), "emoji", "an emoji the picker no longer offers");
 });
 
 test("recent picker history is validated, deduplicated, ordered, and bounded", () => {
@@ -59,24 +52,11 @@ test("recent picker history is validated, deduplicated, ordered, and bounded", (
   ]);
 
   let recents = normalized;
-  for (const section of EMOJI_CATALOG_SECTIONS) {
-    for (const item of section.items) {
-      recents = pushEmojiRecent(recents, {
-        kind: item.kind,
-        value: item.value,
-      });
-    }
-  }
+  for (const { kind, value } of allItems) recents = pushEmojiRecent(recents, { kind, value });
   assert.equal(recents.length, MAX_EMOJI_RECENTS);
 
   recents = pushEmojiRecent(recents, DEFAULT_EMOJI_SELECTION);
+  recents = pushEmojiRecent(recents, DEFAULT_EMOJI_SELECTION);
   assert.deepEqual(recents[0], DEFAULT_EMOJI_SELECTION);
-  assert.equal(
-    recents.filter(
-      (item) =>
-        item.kind === DEFAULT_EMOJI_SELECTION.kind &&
-        item.value === DEFAULT_EMOJI_SELECTION.value,
-    ).length,
-    1,
-  );
+  assert.equal(recents.filter(({ value }) => value === DEFAULT_EMOJI_SELECTION.value).length, 1);
 });

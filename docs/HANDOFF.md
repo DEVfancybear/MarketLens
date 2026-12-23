@@ -2,6 +2,31 @@
 
 Last updated: 2026-12-23.
 
+## Annotations and Icons like TradingView, the last differences of Shapes and Brushes (2026-12-23)
+
+User: do the last two tool groups with the same steps, and fix what the Shapes and Brushes report still listed. Of Annotations only Text and
+Image are offered (user decision of 2026-12-04), so those two were compared; the hidden note tools keep their old editor.
+
+- Text (`TextTool.ts`): box, margins, line places, frame and wrap follow measured formulas, 32 pictures equal. A new Text is typed in the same
+  editor as the text of a line (`TextBoxEditor`), with its toolbar open. It is one step of the history. Left empty it goes when it is
+  deselected. With Text wrap a square handle at the right side sets the width (`textWrapWidth`, 200 at first, 100 at least).
+- Icons (`IconTools.ts`, one factory): the one Emoji tool is now Emoji, Sticker and Icon, as in TradingView. 72 px at first, corners scale around
+  the point, a drag beside a corner turns the picture (`iconSize`, `rotation`). Frame, handles and pointer shapes measured, frames equal by pixel.
+  Saved emoji become the tool of their tab, about as large as they were (`legacyIcon` in `drawingCodec.ts`).
+- Picker (`EmojiPickerPopover.tsx`): TradingView's size, groups, order and list of emoji (`types/emojiList.ts`), "Recently used", one list that is laid
+  out only where it is seen. Phones open the same picker; before they could only place the default picture.
+- Shapes and Brushes: Shift on a Rectangle side, third point of Rotated rectangle, width button, width menu and colour line of Highlighter.
+- Menus of the floating toolbar lie over the page and stay inside the window (`useElementAnchor`, shared with the colour picker). They were kept
+  inside the chart, so "More" stood 22 px off its button and price labels covered it. Sub-menus turn to the left without room, a click keeps them
+  open, and on phones they open under their row; there a tap closed them at once.
+- For every drawing dialog: a click on the words of a checkbox row switches it. The rail's buttons stand 38 px apart (they were 38.5).
+  Icons of Text, Image and Icons drawn again.
+- Measured on the dev server: a move, scale or turn paints one frame per pointer move in 0.2-0.4 ms and renders no drawing component again.
+- Tests: `tests/drawing/{iconTools,textImageTools,emojiCatalog,boxSelectionHandles}.test.ts`, `tests/browser/{annotationTools,mobileDrawing}.spec.ts`. The
+  sample pictures of all 75 tools were taken again: the old ones were older than the work on Lines, Fibonacci and Shapes.
+- Left as it is: KNOWN_ISSUES, "Icons". The artwork needs font files that the user has to agree to.
+- Next: all drawing groups of the rail are compared now.
+
 ## CI, and two failed requests in the console (2026-12-23)
 
 User: "fix hết bugs", what the production check of the section below brought up. The page works with the older backend.
@@ -69,8 +94,6 @@ User: do these two tool groups with the same steps as the earlier ones. All 12 t
 - Double curve looks very large away from the pane's upper left corner. TradingView's does too: checked with real clicks in two places.
 - Checked on production after the deploy (`3dd6f384`): all 12 tools and the arrows of the same menu (draw, hover, select, move, settings, delete),
   Brush staying in hand, dot, Delete, Escape twice, curves with two clicks, a reload. No frame above 19 ms while drawing, dragging or hovering.
-- Left as it is: see KNOWN_ISSUES, "Shapes and Brushes".
-- Next: Annotations and Icons are the groups not compared yet.
 
 ## Polylines in a fast Replay, bars flattened by labels in a low pane (2026-12-23)
 
@@ -245,7 +268,6 @@ User: do these two tool groups with the same steps as the earlier ones. All 28 t
   `tradingview-parity.md`, "Measured Lines, Channels, Pitchforks and Fibonacci in use".
 - Checked on production after the deploy (`b7825ad3`): all 28 tools (draw, hover, select, move, settings, delete), channel corner and middle,
   Shift, undo, a level text over a reload. 60 frames per second in every phase; no chart render while drawing, dragging or hovering.
-- Next: Annotations and Icons are the groups not compared yet.
 
 ## Twelve browser tests repaired (2026-12-23)
 

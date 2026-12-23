@@ -10,12 +10,16 @@ export interface PointerProjectionOptions {
 }
 
 /**
- * Between bars, pixel-sized tools (Image) move and resize smoothly, and so do
+ * Between bars, pixel-sized tools move (Image) and resize smoothly, and so do
  * handles that only go up and down: they take a price from the pointer, not a bar.
  */
 export function transformPointerProjection(
   definition: Pick<DrawingToolManifestEntry, "pixelSized" | "anchorCursors">,
   anchorIndex = -1,
 ): PointerProjectionOptions {
-  return { subBarTime: definition.pixelSized === true || definition.anchorCursors?.[anchorIndex] === "ns-resize" };
+  const { pixelSized, anchorCursors } = definition;
+  return {
+    subBarTime: pixelSized === true || (pixelSized === "handles" && anchorIndex >= 0) ||
+      anchorCursors?.[anchorIndex] === "ns-resize",
+  };
 }

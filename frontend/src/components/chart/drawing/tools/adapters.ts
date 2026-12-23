@@ -43,7 +43,7 @@ import "./plugins/ImageTool";
 import "./plugins/BrushTool";
 import "./plugins/ArrowTools";
 import "./plugins/TextTool";
-import "./plugins/EmojiTool";
+import "./plugins/IconTools";
 
 // Phase 8 Wave A — bounded catalog expansion through reusable families
 import "./plugins/RangeTools";

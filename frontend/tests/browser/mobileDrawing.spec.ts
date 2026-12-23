@@ -167,3 +167,31 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
   );
   expect(canvasRange).toEqual(chart.viewport.logicalRange);
 });
+
+test("a sub-menu of a drawing opens with a tap, under its row and inside the screen", async ({ page }) => {
+  await page.route("**/api/push/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await ownMarket(page, ["EURUSD"]);
+  await page.goto("/?chartFixture=900&chartFixtureTail=500", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await page.waitForFunction(() => Boolean(window.__drawingInteractionTest && window.__chartInteractionTest));
+  await page.evaluate(() => window.__drawingInteractionTest!.clear());
+  const pane = await page.evaluate(() => window.__chartInteractionTest!.snapshot().paneBoxes[0]);
+  await page.getByRole("button", { name: "Draw", exact: true }).tap();
+  await page.getByRole("button", { name: "Rectangle", exact: true }).tap();
+  await page.touchscreen.tap(pane.x + pane.width * 0.24, pane.y + pane.height * 0.8);
+  await page.touchscreen.tap(pane.x + pane.width * 0.68, pane.y + pane.height * 0.5);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+
+  await page.locator("[data-drawing-toolbar]").getByRole("button", { name: "More", exact: true }).tap();
+  const row = page.getByRole("menuitem", { name: "Visibility on intervals" });
+  await row.tap();
+  const choice = page.getByRole("menuitem", { name: "Current interval only", exact: true });
+  // It used to close as soon as the finger was up.
+  await page.waitForTimeout(400);
+  const box = (await choice.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThan((await row.boundingBox())!.y);
+  await choice.tap();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
+    .toEqual({ timeframes: ["15m"] });
+});

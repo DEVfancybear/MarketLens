@@ -11,6 +11,14 @@ test("standalone text session creates or removes its placeholder exactly once", 
   assert.deepEqual(session.cancel(), { kind: "cancel-create", placeholderId: "t" });
 });
 
+test("a new Text gets into the history with its text and waits for one while it is empty", () => {
+  const session = TextEditSession.placed({ ...drawing, text: "" });
+  const created = session.withDraft("hello").finish();
+  assert.equal(created.kind === "create" && created.drawing.text, "hello");
+  assert.deepEqual(session.finish("  "), { kind: "close" });
+  assert.deepEqual(session.cancel(), { kind: "cancel-create", placeholderId: "t" });
+});
+
 test("attached text session produces reversible old/new text", () => {
   const session = TextEditSession.attached(drawing);
   assert.deepEqual(session.finish("new"), { kind: "update", drawingId: "t", before: { text: "old" }, after: { text: "new" } });

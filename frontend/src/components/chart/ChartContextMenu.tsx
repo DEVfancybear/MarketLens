@@ -310,7 +310,7 @@ export function ChartContextMenu({
         transformOrigin: "top left",
       }}
       className={cn(
-        "tv-menu context-menu-pop fixed z-1000 min-w-[260px] overflow-x-hidden overflow-y-auto",
+        "tv-menu tv-action-menu context-menu-pop fixed z-1000 min-w-[260px] overflow-x-hidden overflow-y-auto",
         mobile && "mobile-chart-popup-portal",
       )}
     >

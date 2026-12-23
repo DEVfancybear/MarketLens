@@ -40,6 +40,8 @@ export interface TextPlacement {
   readonly across: Share;
   /** The text itself starts or ends at the point, its margin hangs over. */
   readonly flush?: boolean;
+  /** Room around the text; default `textMargin`. */
+  readonly margin?: number;
   /** Lines wrap to this width; without it they do not wrap. */
   readonly wrapWidth?: number;
   /** Lines after these are left out. */
@@ -69,9 +71,10 @@ export interface TextBlock extends TextBox {
 
 export const ADD_TEXT = "Add text";
 
+/** Room around the text of a line or shape. */
 export const textMargin = (fontSize: number) => fontSize / 3;
 /** From the block's top to the middle of its first line. */
-const firstMiddle = (fontSize: number) => Math.round(textMargin(fontSize) + 0.55 * fontSize);
+const firstMiddle = (fontSize: number, margin: number) => Math.round(margin + 0.55 * fontSize);
 
 /**
  * Word-wrap one paragraph. A line keeps the spaces at its end where they fit;
@@ -139,7 +142,7 @@ function blockOf(
   measure: (s: string) => number,
   sign = 0,
 ): TextBlock {
-  const margin = textMargin(fontSize);
+  const margin = at.margin ?? textMargin(fontSize);
   const width = Math.max(0, ...rows.map(measure)) + sign + 2 * margin;
   const height = rows.length * fontSize + 2 * margin;
   const hanging = at.flush ? (1 - 2 * at.along) * margin : 0;
@@ -151,7 +154,7 @@ function blockOf(
   const lines = rows.map((row, index) => ({
     text: row,
     x,
-    y: Math.round(top + firstMiddle(fontSize) + index * fontSize),
+    y: Math.round(top + firstMiddle(fontSize, margin) + index * fontSize),
     align: ALIGN[at.along],
   }));
   return {
@@ -175,12 +178,12 @@ export function drawLabel(
   at: TextPlacement,
   level?: number,
 ) {
-  const margin = textMargin(font.size);
+  const margin = at.margin ?? textMargin(font.size);
   const height = font.size + 2 * margin;
   const top = at.y - at.across * height;
   g.textAlign = ALIGN[at.along];
   g.textBaseline = "middle";
-  g.fillText(text, Math.round(at.x + (1 - 2 * at.along) * margin), Math.round(top + firstMiddle(font.size)));
+  g.fillText(text, Math.round(at.x + (1 - 2 * at.along) * margin), Math.round(top + firstMiddle(font.size, margin)));
   // Many labels, few of them ever near the pointer: they are measured when it is.
   let measured: number | undefined;
   const width = () => (measured ??= textMeasurer(font)(text) + 2 * margin);
