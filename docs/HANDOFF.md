@@ -2,6 +2,30 @@
 
 Last updated: 2026-12-23.
 
+## Replay: what stands on the last bar, and a step back (2026-12-23)
+
+User: "Còn lại => fix", the two points left by "Polylines in a fast Replay" below. Page only, no backend redeploy.
+
+- What a script draws for its last bar alone (`if barstate.islast` with `label.new(bar_index, …)` or a short line or box,
+  `plotshape(barstate.islast)`, `show_last = 1`) blinked at 2x and more: the server computes a step of several bars at once and the page
+  hid it until the step's last bar was drawn. One answer does not tell such a label from a signal, two do: it is gone from its bar and stands as
+  far from the new last bar. `withLastBarDrawings` (`services/lastBarDrawings.ts`) compares each Replay answer with the one before and notes
+  `movesWith`; labels, marks and drawings with it stand at the last bar drawn (`barPlace.ts`, `seriesThroughCutoff`).
+- A step back, or the start of a Replay, left the chart without indicators for ~0.4 s: the answer at hand knows later bars and may not be shown.
+  `useChartSeries` now returns bars and Replay cursor together and keeps the old picture until the indicators of the earlier bar are there,
+  0.7 s at most; then both change in one frame. Later bars are never mixed into an earlier chart. After several quick clicks the newest step that is
+  ready is shown. The answer is asked for at the click (`seekingTo` in `replayClientStore`), not after the server has moved: still one request.
+  Only where a Replay step is a whole bar of the chart: with 1m steps on a 1h chart the bar at the target is partly formed and the chart's own
+  bar knows what came after it, so there the page waits for the server's bars.
+- `replayClientStore.replaceBars` takes the whole answer of `GET …/bars`: bars and cursor change in one step.
+- Tests: `tests/browser/replayPause.spec.ts` looks at every frame of three steps of ten bars with answers after 0 and 300 ms, of the start, of
+  Previous bar, Rewind 10 and four quick clicks; `tests/chart/lastBarDrawings.test.ts`, `tests/replay/replayClientStore.test.ts`. Before the fix
+  the label was missing in 56 frames of the fast run, every indicator in 36 frames after a step back.
+- Limits: KNOWN_ISSUES, "Replay from 2x on".
+- Found on the way: the React Compiler had skipped `PriceChart` since `80c56f92` and `LineControl`: a `void revision` in a useMemo, a
+  `ref.current ??= …` in an effect, a prop default that reads another prop. All rewritten, the report says `without a cache: 0` again (477 compiled).
+  1,618 unit tests and the whole browser suite pass (200, 28 opt-in ones skipped); render benchmark 373 renders per 240 ticks (379 before), p95 16.8 ms.
+
 ## Shapes and Brushes like TradingView (2026-12-23)
 
 User: do these two tool groups with the same steps as the earlier ones. All 12 tools of the two menus were compared.
@@ -30,7 +54,7 @@ Found while Replay was tried signed in on production with one script that has al
 no backend redeploy.
 
 - From 2x on a `polyline.new` that reaches the last bar was gone while the bars of a step were drawn: at 10x in 89 of 219 frames and 105 of
-  343. The server computes the step at once and the page hid the polyline until its last bar was there. `drawingsThroughCutoff`
+  343. The server computes the step at once and the page hid the polyline until its last bar was there. `seriesThroughCutoff`
   (`indicatorDrawingBatch.ts`) now places it from the last bar drawn, as lines and labels are: a point of a later bar waits there.
 - In a low pane (188 px, the bottom panel open) labels and marks with text took nearly the whole height as room over and under the prices: the
   scale ran from about 10,000 to 70,000 and the candles were a flat line. TradingView's price scale gives such room at most 70% of the pane between
@@ -44,8 +68,7 @@ no backend redeploy.
 - Checked on production after the deploy (commit 7ed322cd): the same script on EURUSDm 5m in a window 430 px high, before and after: the price scale
   spans 1.064-1.074 instead of 1.060-1.080. A fast Replay with a polyline ends right there; its frames were not counted again on production (the page
   ran in the background, one frame a second), only in the browser test.
-- Left (KNOWN_ISSUES): labels and marks **on** the script's last bar still wait for that bar at 2x and more; indicators are gone for about 0.4 s after
-  a step back.
+- Left then, done in the section at the top: labels and marks **on** the script's last bar, and indicators after a step back.
 
 ## A Binance symbol had no price until its next trade (2026-12-23)
 

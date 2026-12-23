@@ -8,6 +8,7 @@ import {
 import { isApiError } from "@/services/api/errors";
 import type { IndicatorRuntimeError } from "@/services/api/resources/indicatorRuntimeApi";
 import { indicatorCandleWindow } from "@/services/indicatorCandleWindow";
+import { withLastBarDrawings } from "@/services/lastBarDrawings";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
 import { withoutLegacyDashboard } from "@/services/legacyIndicatorDashboard";
 import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
@@ -502,6 +503,24 @@ export function prepareIndicatorRuntimeResults(
   });
 }
 
+/**
+ * What `configs` have for `candles`: "drawn" when each has a result to draw, "pending" while one is on
+ * its way, "missing" when there is nothing to wait for (a script that fails).
+ */
+export function indicatorRuntimeState(
+  configs: readonly IndicatorConfig[],
+  candles: readonly Candle[],
+  context?: IndicatorRuntimeContext,
+): "drawn" | "pending" | "missing" {
+  const without = configs.filter((config) =>
+    config.visible !== false && !getCachedIndicatorRuntimeResult(config, candles, context));
+  if (without.length === 0) return "drawn";
+  return without.some((config) => {
+    const key = indicatorRuntimeCacheKey(config, candles, context);
+    return scheduledKeys.has(key) || inflight.has(key);
+  }) ? "pending" : "missing";
+}
+
 function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   const {
     config,
@@ -531,10 +550,15 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
       if (requestGeneration !== generation) return;
       if (response.errors.length === 0) {
         let result = limitObjectSegments(withoutLegacyDashboard(response.result));
-        const previous = latestByScope.get(scope)?.result;
-        if (previous && !context?.replaySessionId && context?.replayCutoff == null) {
+        const previous = latestByScope.get(scope);
+        const cutoff = normalizeReplayCutoff(context?.replayCutoff);
+        if (cutoff != null) {
+          if (previous?.replayCutoff != null) {
+            result = withLastBarDrawings(result, cutoff, { result: previous.result, cutoff: previous.replayCutoff }, candles);
+          }
+        } else if (previous && !context?.replaySessionId) {
           const series = result.series.map((plot, index) => {
-            const prior = previous.series[index];
+            const prior = previous.result.series[index];
             if (!prior || prior.key !== plot.key) return plot;
             const data = shareIndicatorPrefix(prior.data, plot.data);
             return data === plot.data ? plot : { ...plot, data };
@@ -556,7 +580,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
           result,
           closed: result.forming ? closedBars(candles) : undefined,
           replaySessionId: normalizeReplaySessionId(context?.replaySessionId),
-          replayCutoff: normalizeReplayCutoff(context?.replayCutoff),
+          replayCutoff: cutoff,
         });
       } else if (!controller.signal.aborted) {
         touchResult(scriptErrors, scope, scriptErrorText(response.errors));

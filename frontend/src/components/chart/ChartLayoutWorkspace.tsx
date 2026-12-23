@@ -529,9 +529,11 @@ function ChartPreviewPane({
     !replayOwnsPane,
     !active && !replayOwnsPane,
   );
-  const displayedCandles = useChartSeries(
+  const shownIndicators = active ? EMPTY_INDICATORS : indicators;
+  const { candles: displayedCandles, replay: shownReplay } = useChartSeries(
     pane.slot,
     selectPaneLiveSeries(pane, candles, retainedSeries),
+    { symbol: pane.symbol, timeframe: pane.timeframe, indicators: shownIndicators },
   );
   const last = displayedCandles[displayedCandles.length - 1];
   const market = useMarketSymbol(pane.symbol);
@@ -571,11 +573,11 @@ function ChartPreviewPane({
     >
       <PriceChart
         candles={displayedCandles}
-        indicatorsOverride={active ? EMPTY_INDICATORS : indicators}
+        indicatorsOverride={shownIndicators}
         symbolOverride={pane.symbol}
         timeframeOverride={pane.timeframe}
         timeZone={timeZone}
-        replayTrackSlot={pane.slot}
+        replay={shownReplay}
         interactive={false}
         registerAsMain={false}
         decorationsVisible={!active}

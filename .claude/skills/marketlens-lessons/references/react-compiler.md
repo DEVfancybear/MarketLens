@@ -30,7 +30,9 @@ skips the rest. Check both after a change:
   function read it. Babel accepts that; the Rust port (Next 16.5.3) drops the whole component.
 - Do: compare the report before and after a compiler or Next upgrade. To find the statement, put
   copies of the component in a small Next app (project imports replaced by stubs), each without
-  one statement, and see which copy gets a cache: 120 copies build in 13 seconds. Then move the
+  one statement, and see which copy gets a cache: 120 copies build in 13 seconds. Or cut copies of the component after its 10th, 22nd, 34th …
+  statement (`return <div onClick={() => undefined}>{children}</div>;` as the end) on a page of a scratch copy of the app: the first copy
+  without a cache has the cause, a second pass over those 12 names it (17 copies: 36 seconds). There can be more than one cause. Then move the
   computation to a module function that returns the value (`positionCreationOptions`).
 - `environment.enablePreserveExistingMemoizationGuarantees` is honoured by the Rust port: without
   it the build has 402 caches. Keep it, chart effects depend on those identities.
@@ -71,8 +73,11 @@ skips the rest. Check both after a change:
   cache keyed on nothing (the `void` statement is removed with the dependency).
 - Cause: the compiler re-infers useMemo/useCallback deps from the body; unread deps vanish.
   useEffect deps are kept as written.
+- The Rust port does worse: it skips the whole component. `void pineRuntimeVersion;` in one useMemo of `PriceChart` left the
+  largest component without a cache (2026-12-23, found a day later: nobody had run the report).
 - Do: make the trigger an argument of the call (`paneDrawingsAt(revision, context)` in
-  `ChartLayoutWorkspace.tsx`), or read the real data through a hook.
+  `ChartLayoutWorkspace.tsx`, `indicatorErrors(…, runtimeVersion)` in `PriceChart.tsx`), or read the real data through a hook.
+  `void revision;` is fine in such a module function.
 
 ### Measure chart coordinates outside render and render them from a value store
 - Problem (2026-12-17): `PriceChart`, `DrawingLayer` and `AlertOverlay` placed DOM from the
@@ -142,7 +147,9 @@ skips the rest. Check both after a change:
   `try`: move the body to a module function or use `withFinally` (`utils/async.ts`); compute
   conditional values before the `try`.
 - Object literals with getters (`get candles() {}`), `x ??= y` on a module variable (`sharedRowObserver`
-  in `ObjectTreePanel.tsx` shows the module function that replaces it).
+  in `ObjectTreePanel.tsx` shows the module function that replaces it) or on a ref, also inside an effect: write
+  `if (!ref.current) ref.current = y;`.
+- A default of a destructured prop that reads another prop (`withOpacity = settings?.strokeOpacity === true`): compute it in the body.
 - A `let` that a callback assigns after its declaration and a nested function reads (Rust port only).
 - `ref.current` read or written during render, including the "latest value" pattern
   `fnRef.current = fn;`: write it in `useLayoutEffect(() => { fnRef.current = fn; })`, or use

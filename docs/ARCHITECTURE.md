@@ -148,7 +148,11 @@ bars whose colour changed, and all bars once when more than 64 did.
 is its `base`), the look once in `mark`, marks of bars to come in `mark.ahead`. `PineMarkPrimitive` paints the bars in view on an invisible
 line series (geometry in `pineMarkShapes.ts`, icons shared with labels in `pineIcons.ts`). `labels[].mark` of an older backend is still drawn.
 `labels[].ahead` and `mark.offset` say how many bars after the script's last bar, or after its own, a label or mark stands: while a fast Replay
-draws the bars of a step, `barPlace.ts` counts them from the last bar drawn; `drawingsThroughCutoff` does so for the points of a polyline.
+draws the bars of a step, `barPlace.ts` counts them from the last bar drawn; `seriesThroughCutoff` does so for the points of a polyline.
+`movesWith` (set in the page by `services/lastBarDrawings.ts`, Replay only) marks what a script draws for its last bar alone, recognised by
+comparing two answers in a row; it stands at the last bar drawn.
+`useChartSeries` gives a chart its bars and its Replay cursor as one frame. When a Replay starts or goes back it keeps the frame shown until the
+indicators of the new one are there (0.7 s at most), because an answer that knows later bars may not be drawn.
 The room that labels and marks ask for over and under the prices is limited in the chart library itself (`pixelMarginShare`, build-time patch).
 
 `polyline.new()` is one series with `drawing: "polyline"` and a `path` (bars counted from its only point, prices, `curved`, `closed`, `fill`);

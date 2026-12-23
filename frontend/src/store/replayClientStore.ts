@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type {
   ReplayBar,
   ReplayEventEnvelope,
+  ReplayRevealedBarsSnapshot,
   ReplaySessionSnapshot,
 } from "@/services/api/resources/replayApi";
 import type { ReplayUnavailableTrack } from "@/services/replay/replayAvailability";
@@ -24,6 +25,8 @@ export interface ReplayClientProjection {
   connection: ReplayConnectionState;
   error: string | null;
   unavailableTracks: ReplayUnavailableTrack[];
+  /** Where a command on its way to the backend moves the Replay. */
+  seekingTo: string | null;
 }
 
 type Listener = (projection: ReplayClientProjection) => void;
@@ -36,6 +39,7 @@ export class ReplayClientStore {
     connection: "idle",
     error: null,
     unavailableTracks: [],
+    seekingTo: null,
   };
   private listeners = new Set<Listener>();
   private controlOverrides: ReplayControlOverrides = {};
@@ -193,10 +197,25 @@ export class ReplayClientStore {
     return true;
   }
 
-  replaceBars(sessionId: string, trackId: string, bars: ReplayBar[]): boolean {
-    if (this.projection.snapshot?.id !== sessionId) return false;
+  setSeekingTo(seekingTo: string | null): void {
+    if (this.projection.seekingTo === seekingTo) return;
+    this.projection = { ...this.projection, seekingTo };
+    this.emit();
+  }
+
+  /**
+   * The bars and the cursor they end at, in one step: a chart that saw the bars of a
+   * step back with the old cursor drew later indicator values over them.
+   */
+  replaceBars({ sessionId, trackId, bars, cursorSeq, visibleThrough }: ReplayRevealedBarsSnapshot): boolean {
+    const { snapshot } = this.projection;
+    if (snapshot?.id !== sessionId) return false;
     this.projection = {
       ...this.projection,
+      snapshot: {
+        ...snapshot,
+        tracks: snapshot.tracks.map((track) => (track.id === trackId ? { ...track, cursorSeq, visibleThrough } : track)),
+      },
       barsByTrack: { ...this.projection.barsByTrack, [trackId]: [...bars] },
       error: null,
     };
@@ -213,6 +232,7 @@ export class ReplayClientStore {
       connection: "idle",
       error: null,
       unavailableTracks: [],
+      seekingTo: null,
     };
     this.emit();
   }

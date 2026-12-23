@@ -208,8 +208,9 @@ function LineControl({
   pop,
   setPop,
   settings,
-  withOpacity = settings?.strokeOpacity === true,
+  withOpacity: ownOpacity,
 }: SectionProps & { settings?: DrawingSettingsSchema; withOpacity?: boolean }) {
+  const withOpacity = ownOpacity ?? settings?.strokeOpacity === true;
   const opacity = withOpacity
     ? resolveDrawingProperty(drawing, "opacity") ?? 1
     : undefined;

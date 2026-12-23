@@ -191,6 +191,8 @@ export interface IndicatorSeries {
   boxText?: IndicatorDrawingText;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;
+  /** In Replay: the script's last bar, with which this moves on (`withLastBarDrawings`). */
+  movesWith?: number;
 }
 
 /**
@@ -285,6 +287,8 @@ export interface IndicatorOverlayLabel extends IndicatorTextLook {
   mark?: boolean;
   /** See IndicatorSeries.forceOverlay. */
   forceOverlay?: boolean;
+  /** See IndicatorSeries.movesWith. */
+  movesWith?: number;
 }
 
 export interface IndicatorTableCell extends IndicatorTextLook {

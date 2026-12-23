@@ -3,8 +3,10 @@ import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import { indicatorSeriesDataForCandles } from "../../services/indicatorSeriesProjection";
 import type { RenderedIndicatorSeries } from "./indicatorOutputMerge";
 import type { IndicatorTextLayer } from "./indicatorTextLayer";
-import { barIndexAt, drawnBars } from "./barPlace";
+import { barIndexAt } from "../../services/barTimes";
+import { drawnBars, movedTime } from "./barPlace";
 import { pineDrawingShapeFor, type PineDrawingShape } from "./pineDrawingPrimitive";
+import { markPrice } from "./pineMarkPrimitive";
 
 export interface ChartOutput extends RenderedIndicatorSeries {
   drawingBatch?: readonly PineDrawingShape[];
@@ -112,11 +114,35 @@ function polylineWhileDrawn(series: RenderedIndicatorSeries, candles: readonly C
   return { ...series, data: [{ ...place, time: candles[shown].time }], path: { ...path, bars } };
 }
 
+/** An output that moves with the script's last bar, at the last one drawn. */
+function movedSeries(series: RenderedIndicatorSeries, movesWith: number, candles: readonly Candle[], drawn: number): RenderedIndicatorSeries {
+  if (candles[drawn - 1].time === movesWith) return series;
+  const { data, mark, runStarts, secondEdge } = series;
+  const moved = (time: number) => movedTime(candles, time, movesWith, drawn) ?? [];
+  const points = (from: readonly LinePoint[]) => from.flatMap((point) => {
+    const time = movedTime(candles, point.time, movesWith, drawn);
+    if (time == null) return [];
+    const bar = candles[Math.min(barIndexAt(candles, time), drawn - 1)];
+    return [{ ...point, time, value: mark ? markPrice(mark, point, bar) : point.value }];
+  });
+  return {
+    ...series,
+    data: points(data),
+    ...(mark?.ahead ? { mark: { ...mark, ahead: points(mark.ahead) } } : {}),
+    ...(runStarts ? { runStarts: new Set([...runStarts].flatMap(moved)) } : {}),
+    ...(secondEdge ? { secondEdge: secondEdge.flatMap(moved) } : {}),
+  };
+}
+
 /** `series` while a Replay is drawn up to `cutoff`. */
-export function drawingsThroughCutoff(
+export function seriesThroughCutoff(
   series: readonly RenderedIndicatorSeries[], candles: readonly Candle[], cutoff: number,
 ): readonly RenderedIndicatorSeries[] {
   const drawn = drawnBars(candles, cutoff);
-  if (drawn === 0 || drawn === candles.length || !series.some(isPolyline)) return series;
-  return series.map((item) => (isPolyline(item) ? polylineWhileDrawn(item, candles, drawn) : item));
+  if (drawn === 0) return series;
+  const placed = series.map((item) => {
+    if (item.movesWith != null) return movedSeries(item, item.movesWith, candles, drawn);
+    return isPolyline(item) ? polylineWhileDrawn(item, candles, drawn) : item;
+  });
+  return placed.some((item, index) => item !== series[index]) ? placed : series;
 }

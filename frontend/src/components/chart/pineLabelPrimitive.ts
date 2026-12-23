@@ -9,7 +9,8 @@ import type {
 } from "lightweight-charts";
 import type { Candle } from "@/types/market";
 import type { IndicatorOverlayLabel } from "@/types/indicators";
-import { barPlace, drawnBars, type BarPlace } from "./barPlace";
+import { barPlace, drawnBars, movedTime, type BarPlace } from "./barPlace";
+import { barIndexAt } from "../../services/barTimes";
 import { plainDataEqual } from "./plainDataEqual";
 import { pineProjection, repaintPane } from "./pineProjection";
 import { layoutPineLabel, paintPineLabel, pineLabelBounds, type LabelLayout } from "./pineLabelShapes";
@@ -29,7 +30,8 @@ export interface PlacedLabel extends BarPlace {
  * belongs to the bar before it, a label without a time to the last bar.
  * `cutoff`: in Replay, the bar up to which the chart is drawn. The label of a later
  * bar waits for it. One that its script put after its last bar stands as far after
- * the last bar drawn, like the end of a line (`futureExtension`).
+ * the last bar drawn, like the end of a line (`futureExtension`), and so does one
+ * that moves with the last bar (`movesWith`).
  */
 export function placeLabels(
   labels: readonly IndicatorOverlayLabel[],
@@ -40,8 +42,9 @@ export function placeLabels(
   if (drawn === 0) return [];
   const last = candles[drawn - 1].time;
   const placed: PlacedLabel[] = [];
-  for (const label of labels) {
-    const place = barPlace(candles, label.time ?? last, drawn);
+  for (const item of labels) {
+    const label = item.movesWith == null ? item : movedLabel(item, candles, item.movesWith, drawn);
+    const place = label && barPlace(candles, label.time ?? last, drawn);
     if (!place) continue;
     if (drawn < candles.length && place.ahead > (label.ahead ?? 0)) {
       if (!label.ahead) continue;
@@ -50,6 +53,18 @@ export function placeLabels(
     placed.push({ label, ...place });
   }
   return placed;
+}
+
+/** A label that moves with the last bar, at the last one drawn. Null before the first bar. */
+function movedLabel(
+  label: IndicatorOverlayLabel, candles: readonly Candle[], movesWith: number, drawn: number,
+): IndicatorOverlayLabel | null {
+  if (candles[drawn - 1].time === movesWith) return label;
+  const time = movedTime(candles, label.time ?? movesWith, movesWith, drawn);
+  if (time == null) return null;
+  const bar = candles[Math.min(barIndexAt(candles, time), drawn - 1)];
+  const price = label.yloc === "abovebar" ? bar.high : label.yloc === "belowbar" ? bar.low : label.price;
+  return { ...label, time, price };
 }
 
 /** The mark stands at an edge of the pane, not at a price. */

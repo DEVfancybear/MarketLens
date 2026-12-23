@@ -255,7 +255,7 @@ export class ReplaySocket {
 
   private async hydrateTrack(trackId: string): Promise<void> {
     const response = await getReplayTrackBars(this.sessionId, trackId);
-    this.store.replaceBars(response.sessionId, response.trackId, response.bars);
+    this.store.replaceBars(response);
   }
 }
 
@@ -276,8 +276,7 @@ function commandKey(type: string): string {
 
 async function hydrateSnapshotBars(snapshot: ReplaySessionSnapshot): Promise<void> {
   await Promise.all(snapshot.tracks.map(async (track) => {
-    const response = await getReplayTrackBars(snapshot.id, track.id);
-    replayClientStore.replaceBars(response.sessionId, response.trackId, response.bars);
+    replayClientStore.replaceBars(await getReplayTrackBars(snapshot.id, track.id));
   }));
 }
 
@@ -397,7 +396,11 @@ export function runReplayCommand(
       throw new Error("Replay session is unavailable");
     }
     const optimisticToken = replayClientStore.optimisticToken();
-    const result = await sendVersionedReplayCommand(snapshot.id, type, payload);
+    // Charts compute their indicators at the target while the command is on its way.
+    if (type === "restart") replayClientStore.setSeekingTo(snapshot.startTime);
+    else if (type === "seek" && typeof payload?.time === "string") replayClientStore.setSeekingTo(payload.time);
+    const result = await sendVersionedReplayCommand(snapshot.id, type, payload)
+      .finally(() => replayClientStore.setSeekingTo(null));
     if (replayClientStore.getState().snapshot?.id !== requestedSessionId) return null;
     replayClientStore.settleControls(
       result.snapshot,

@@ -43,8 +43,8 @@ export function usesPineMarkRenderer(series: Pick<IndicatorSeries, "type" | "mar
   return series.type === "marks" && series.mark !== undefined;
 }
 
-/** The price of a mark that stands after `bar`, which is the last one drawn. */
-function priceAfter({ kind, location }: Omit<IndicatorPlotMark, "ahead">, { value, base = 0 }: LinePoint, bar: Candle): number {
+/** The price of a mark that moved to `bar`, or that stands after it, the last one drawn. */
+export function markPrice({ kind, location }: Omit<IndicatorPlotMark, "ahead">, { value, base = 0 }: LinePoint, bar: Candle): number {
   if (location === "abovebar" || (kind === "arrow" && base < 0)) return bar.high;
   return location === "belowbar" || kind === "arrow" ? bar.low : value;
 }
@@ -70,7 +70,7 @@ export function pineMarkStyleFor(
   for (const point of [...data.slice(first), ...(ahead ?? [])]) {
     const place = barPlace(candles, point.time, drawn);
     if (!place || (waiting && place.ahead > (look.offset ?? 0))) continue;
-    const value = waiting && place.ahead > 0 ? priceAfter(look, point, bar) : point.value;
+    const value = waiting && place.ahead > 0 ? markPrice(look, point, bar) : point.value;
     placed.push({ point: { ...point, value } as LinePoint & { time: Time }, ...place });
   }
   return { mark: look, color, ahead: placed };

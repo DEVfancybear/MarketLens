@@ -207,13 +207,14 @@ export function ChartArea({
     keyedLiveCandles,
     retainedLiveSeries,
   );
-  const candles = useChartSeries(
+  const indicators = useAtomValue(activeIndicatorsAtom);
+  const { candles, replay: shownReplay } = useChartSeries(
     slot,
     workspaceVisible ? liveCandles : EMPTY_CANDLES,
+    { symbol, timeframe, indicators },
   );
   const loading = useAtomValue(loadingAtom);
   const historyError = useAtomValue(historyLoadErrorAtom);
-  const indicators = useAtomValue(activeIndicatorsAtom);
   const [mainChart, setMainChart] = useState<IChartApi | null>(null);
   const [chartTimeZone, setChartTimeZone] = useState<string | undefined>();
   const [benchmarkCandles, setBenchmarkCandles] = useState<Candle[] | null>(null);
@@ -348,13 +349,13 @@ export function ChartArea({
       symbol,
       timeframe,
       candles: displayedCandles,
-      source: replayOwnsChart ? "replay" : "live",
+      source: shownReplay ? "replay" : "live",
     });
   }, [
     benchmarkCandles,
     displayedCandles,
     onSeriesSnapshot,
-    replayOwnsChart,
+    shownReplay,
     symbol,
     timeframe,
   ]);
@@ -453,7 +454,7 @@ export function ChartArea({
           onLoadMoreHistory={benchmarkCandles ? undefined : loadOlderCandles}
           onReady={setMainChart}
           timeZone={chartTimeZone}
-          replayTrackSlot={slot}
+          replay={shownReplay}
         >
           {layers}
         </PriceChart>

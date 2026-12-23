@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type {
+  ReplayBar,
   ReplayEventEnvelope,
+  ReplayRevealedBarsSnapshot,
   ReplaySessionSnapshot,
 } from "../../src/services/api/resources/replayApi";
 import { mergeReplayBars, ReplayClientStore } from "../../src/store/replayClientStore";
@@ -119,12 +121,18 @@ test("optimistic controls survive stale server state until acknowledged", () => 
   assert.equal(store.getState().snapshot?.speed, 3);
 });
 
+/** The answer of GET .../tracks/track-1/bars. */
+function revealed(bars: ReplayBar[]): ReplayRevealedBarsSnapshot {
+  const { visibleThrough, cursorSeq, chartTimeframe } = snapshot().tracks[0];
+  return { sessionId: "session-1", trackId: "track-1", chartTimeframe, visibleThrough, cursorSeq, bars };
+}
+
 test("progressive bar upserts replace only the revealed aggregate", () => {
   const store = new ReplayClientStore();
   store.replaceSnapshot(snapshot());
-  store.replaceBars("session-1", "track-1", [{
+  store.replaceBars(revealed([{
     time: "2026-05-01T10:00:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 10, complete: false,
-  }]);
+  }]));
   const revealedBar = { time: "2026-05-01T10:00:00Z", open: 1, high: 3, low: .5, close: 2, volume: 12, complete: false };
   const upsert: ReplayEventEnvelope = {
     sessionId: "session-1",
@@ -147,12 +155,33 @@ test("track reset retains the coherent chart until HTTP hydration", () => {
   const bars = [{
     time: "2026-05-01T10:00:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 10, complete: true,
   }];
-  store.replaceBars("session-1", "track-1", bars);
+  store.replaceBars(revealed(bars));
   assert.equal(store.applyEvent({
     sessionId: "session-1", eventSeq: 1, version: 2,
     simulatedTime: "2026-05-01T09:30:00Z", type: "track.reset", payload: { trackId: "track-1" },
   }), "applied");
   assert.deepEqual(store.getState().barsByTrack["track-1"], bars);
+});
+
+test("the bars of a step back come with their cursor, and the target is known before", () => {
+  const store = new ReplayClientStore();
+  store.replaceSnapshot(snapshot());
+  const observed: unknown[] = [];
+  store.subscribe(({ snapshot: current, barsByTrack, seekingTo }) => {
+    observed.push([seekingTo, barsByTrack["track-1"]?.length, current?.tracks[0].visibleThrough, current?.tracks[0].cursorSeq]);
+  });
+  const before = store.getState().snapshot!.tracks[0];
+  store.setSeekingTo("2026-05-01T09:30:00Z");
+  store.setSeekingTo("2026-05-01T09:30:00Z");
+  store.replaceBars({ ...revealed([
+    { time: "2026-05-01T09:30:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 1, complete: true },
+  ]), visibleThrough: "2026-05-01T09:30:00Z", cursorSeq: 30 });
+  store.setSeekingTo(null);
+  assert.deepEqual(observed, [
+    ["2026-05-01T09:30:00Z", undefined, before.visibleThrough, before.cursorSeq],
+    ["2026-05-01T09:30:00Z", 1, "2026-05-01T09:30:00Z", 30],
+    [null, 1, "2026-05-01T09:30:00Z", 30],
+  ]);
 });
 
 test("session activation emits one projection with its bars already present", () => {
@@ -319,9 +348,9 @@ test("playback upserts append in place and keep earlier bar identity", () => {
 test("trading refresh replaces only the trading projection", () => {
   const store = new ReplayClientStore();
   store.replaceSnapshot(snapshot());
-  store.replaceBars("session-1", "track-1", [
+  store.replaceBars(revealed([
     { time: "2026-05-01T10:00:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 1, complete: true },
-  ]);
+  ]));
   const bars = store.getState().barsByTrack["track-1"];
   const trading = {
     account: { baseCurrency: "USD", startingEquity: 10_000, balance: 10_000, equity: 10_010 },

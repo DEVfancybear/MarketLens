@@ -111,10 +111,31 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   computes a step of several bars at once and draws them one by one: `last bar + 3` of the step's end is up to 13 bars after the bar drawn.
 - Do: compare the live answer on N bars with the Replay answer cut at the same bar, they must be equal byte for byte. Send how far after the script's
   last bar a thing stands (`labels[].ahead`, `mark.offset`, `futureExtension.bars`), not its time alone, and count from the last bar drawn.
-  Check every new kind of drawing for it: `polyline.new` came later, hung on one point at its last bar and blinked at 10x (`drawingsThroughCutoff`).
+  Check every new kind of drawing for it: `polyline.new` came later, hung on one point at its last bar and blinked at 10x (`seriesThroughCutoff`).
   In a browser test look at every frame of a batch: a check after it passes with the fault.
 - Where: `replay_cutoff.go` (`noteLabelsAhead`), `barPlace.ts` (`drawnBars`), `TestReplayAnswersLikeALiveChartOfTheSameBars`,
   `tests/browser/replayPause.spec.ts`. Added: 2026-12-23.
+
+### Compare two answers to know what a script draws for its last bar alone
+- Symptom: `if barstate.islast` with `label.new(bar_index, …)`, `plotshape(barstate.islast)` and `show_last = 1` blinked once a step in Replay at
+  2x and more (56 of ~170 frames).
+- Cause: such a label looks like a signal that happens to stand on the last bar. A signal must wait for its bar, the label must not, and one
+  answer cannot tell them apart.
+- Do: compare with the answer before (`withLastBarDrawings`): gone from its bar and as far from the new last bar means it moves
+  (`movesWith`). First pair what stayed by start bar, price and look, or a signal exactly one step before the last bar takes the label's place, and a
+  line with a fixed start that goes on to the last bar counts as moved.
+- Where: `services/lastBarDrawings.ts`, `barPlace.ts` (`movedTime`), `tests/chart/lastBarDrawings.test.ts`. Added: 2026-12-23.
+
+### Change bars and indicators of a step back in one frame, and ask at the click
+- Symptom: Previous bar and Rewind in Replay left the chart without any indicator for ~0.4 s.
+- Cause: the answer at hand knows later bars, so it may not be drawn over the earlier chart; the right one was asked for only after the server
+  had moved and the bars were read again. The store also published the bars before the cursor.
+- Do: keep the whole old frame (bars and cursor, `useChartSeries`) until the indicators of the new one are there, with a limit counted from the
+  last change on screen; publish bars and cursor in one step (`replaceBars`); request at the click for the bars cut at the target
+  (`seekingTo`), whose cache key is the same later. Not when a chart bar takes several Replay steps (`stepIsBar`): the bar at hand is
+  further formed than the one at the target. Never relax `canUseLatestIndicatorRuntimeResult` for it. With quick clicks show the newest
+  step that is ready: waiting for the last one alone keeps the chart still, dropping the wait shows it bare.
+- Where: `hooks/useChartSeries.ts`, `tests/browser/replayPause.spec.ts` (every frame is checked). Added: 2026-12-23.
 
 ### Room in px for labels needs a limit: `autoscaleInfo().margins` can eat a low pane
 - Symptom: with the bottom panel open the price scale of BTCUSDT ran from 10,000 to 70,000 and the candles were a flat line, as soon as a script

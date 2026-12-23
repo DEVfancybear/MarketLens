@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay keeps last-bar drawings and indicators in every frame (2026-12-23)
+
+- Labels, marks, lines and boxes that a script puts on its last bar alone stay while the bars of a fast step are drawn.
+- A step back and the start of a Replay change bars and indicators in one frame; the indicators were gone for about 0.4 s.
+- Files Modified: `frontend/src/services/{lastBarDrawings,barTimes}.ts` (new), `indicatorRuntimeCache.ts`, `indicatorRuntimePolicy.ts`,
+  `replay/replaySocket.ts`, `store/replayClientStore.ts`, `hooks/useChartSeries.ts`, `types/indicators.ts`,
+  `components/chart/{PriceChart,ChartArea,ChartLayoutWorkspace}.tsx`, `barPlace.ts`, `indicatorDrawingBatch.ts`, `pineLabelPrimitive.ts`,
+  `pineMarkPrimitive.ts`, tests. No backend redeploy.
+- The React Compiler optimises `PriceChart` and `LineControl` (`LineStyleSections.tsx`) again.
+
 ### Feature / Fix - Shapes and Brushes like TradingView (2026-12-23)
 
 - Curve and Double curve are drawn with two clicks; Arc, Ellipse, Rectangle and Circle have TradingView's shape, handles and Shift.

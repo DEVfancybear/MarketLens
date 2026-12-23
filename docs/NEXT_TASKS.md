@@ -19,10 +19,8 @@ Last updated: 2026-12-23.
   follows the pointer. Look through the differences and take new pictures. - Low
 - Price badges (2026-12-22): line tool badges are 20 px high, TradingView's 17 px; stack the trade level
   labels too. - Low
-- Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
-  `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Labels and marks on a script's last bar blink in Replay at 2x and more (2026-12-23, KNOWN_ISSUES). The page can tell them from a signal: one that
-  stood on the last bar of the step before and is not there in the new answer follows the last bar, so draw it at the last bar drawn. - Medium
+- Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade, and after changes to `PriceChart` or
+  `DrawingLayer`, run `react-compiler-report.cjs` (expected `without a cache: 0`); it takes 30 s and could run in CI. - Low
 - Marks in the status line and the Style tab (2026-12-23): `plotshape`, `plotchar` and `plotarrow` have neither. - Low
 - `plot(offset = n)` with a positive `n` (2026-12-23): draw the points after the last bar, as `mark.ahead` does for marks. - Low
 - `dateRangeSymbol.spec.ts` (2026-12-23): two of its tests expect the chart to open on another symbol than EURUSDm, the default one.

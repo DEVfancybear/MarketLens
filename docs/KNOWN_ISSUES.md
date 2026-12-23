@@ -147,11 +147,11 @@ Last updated: 2026-12-22.
   together, the chart run after run. `plot(offset = n)` with a positive `n` loses its points after the last bar. The settings
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - Replay from 2x on computes a step of several bars at once and draws them one by one (2026-12-23): until the last of them is drawn, the ends
-  of lines and polylines and the labels after the last bar already have the price of the step's end, and a label or mark that a script puts on its
-  last bar alone (`if barstate.islast` with `label.new(bar_index, …)`, `plotshape(barstate.islast, offset = n)`, `show_last = 1`) is not
-  shown: at 10x for 30 to 40% of the time, so it blinks once a step. TradingView computes every bar by itself.
-- A step back in Replay (Previous bar, Rewind) leaves the chart without indicators until the new answer is there, about 0.4 s on production
-  (2026-12-23). The answer at hand knows later bars, so it is not shown (`canUseLatestIndicatorRuntimeResult`). A cutoff already seen has no gap.
+  of lines and polylines and the labels at or after the last bar already have the price and text of the step's end. TradingView computes every bar
+  by itself. Drawings for the last bar alone are recognised from two answers in a row, so in the first step after the start they stay at the
+  start bar until its answer is there. `barcolor(barstate.islast ? … : na)` and `show_last = n` with more bars than a step are not moved.
+- A step back in Replay, and its start, keep the old picture until the indicators of the earlier bar are there (2026-12-23), about 0.3 s on
+  production and 0.7 s at most; after that the chart goes back without those that are late.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
   timeframe for a script with drawings, ends with an error (shown behind the indicator's title since 2026-12-23).

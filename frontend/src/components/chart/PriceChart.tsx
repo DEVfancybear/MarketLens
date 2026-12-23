@@ -53,7 +53,7 @@ import {
 } from "./barColors";
 import { renderedIndicatorSeries, type RenderedIndicatorSeries } from "./indicatorOutputMerge";
 import { PineBackgroundPrimitive } from "./pineBackgroundPrimitive";
-import { batchPriceDrawings, drawingsThroughCutoff, type ChartOutput } from "./indicatorDrawingBatch";
+import { batchPriceDrawings, seriesThroughCutoff, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
 import { createChartValueStore, createPreviousValueCell } from "./chartValueStore";
 import {
@@ -82,7 +82,7 @@ import {
   sessionBreaksVisibleAtom,
   type Theme,
 } from "@/store/uiStore";
-import { useReplayClientProjection } from "@/store/replayClientStore";
+import type { ChartReplay } from "@/hooks/useChartSeries";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
   continuesPastItsBars,
@@ -127,8 +127,7 @@ import type {
   IndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
 import {
-  liveIndicatorRuntimeContext,
-  replayCutoffFromVisibleThrough,
+  chartIndicatorRuntimeContext,
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
 import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
@@ -463,7 +462,7 @@ export const PriceChart = memo(function PriceChart({
   timeZone,
   symbolOverride,
   timeframeOverride,
-  replayTrackSlot = 0,
+  replay = null,
   interactive = true,
   registerAsMain = true,
   decorationsVisible = true,
@@ -476,7 +475,8 @@ export const PriceChart = memo(function PriceChart({
   timeZone?: string;
   symbolOverride?: string;
   timeframeOverride?: Timeframe;
-  replayTrackSlot?: number;
+  /** The Replay that `candles` belong to. */
+  replay?: ChartReplay | null;
   interactive?: boolean;
   registerAsMain?: boolean;
   decorationsVisible?: boolean;
@@ -594,15 +594,10 @@ export const PriceChart = memo(function PriceChart({
   const gridVisible = useAtomValue(gridVisibleAtom);
   const sessionBreaksVisible = useAtomValue(sessionBreaksVisibleAtom);
   const sessionBreaksStyle = useAtomValue(sessionBreaksStyleAtom);
-  const replayProjection = useReplayClientProjection();
-  const replaySnapshot = replayProjection.snapshot;
-  const replayTrack = replaySnapshot?.tracks.find(
-    (track) => track.slot === replayTrackSlot,
-  );
-  const replaySessionId = replayTrack ? replaySnapshot?.id ?? null : null;
-  const replayActive = Boolean(replayTrack);
-  const replayPlaying = replayActive && replaySnapshot?.status === "playing";
-  const replayCompleted = replayActive && replaySnapshot?.status === "completed";
+  const replaySessionId = replay?.sessionId ?? null;
+  const replayActive = replay != null;
+  const replayPlaying = replay?.playing ?? false;
+  const replayCompleted = replay?.completed ?? false;
   const storedSymbol = useAtomValue(symbolAtom);
   const storedTimeframe = useAtomValue(timeframeAtom);
   const symbol = symbolOverride ?? storedSymbol;
@@ -615,27 +610,15 @@ export const PriceChart = memo(function PriceChart({
     activeMarketSeriesKeyRef.current = marketSeriesKey;
   }, [marketSeriesKey, replaySessionId]);
   const marketSymbol = useMarketSymbol(symbol);
-  const indicatorRuntimeContext = useMemo<IndicatorRuntimeContext>(() => {
-    const context = liveIndicatorRuntimeContext(symbol, timeframe, {
-      assetClass: marketSymbol?.assetClass,
-      tickSize: marketSymbol?.tickSize,
-    });
-    if (!replayActive || !replaySessionId) return context;
-    const replayCutoff = replayCutoffFromVisibleThrough(
-      replayTrack?.visibleThrough,
-    );
-    return replayCutoff == null
-      ? { ...context, replaySessionId }
-      : { ...context, replaySessionId, replayCutoff };
-  }, [
-    marketSymbol?.assetClass,
-    marketSymbol?.tickSize,
-    replayActive,
-    replaySessionId,
-    replayTrack?.visibleThrough,
-    symbol,
-    timeframe,
-  ]);
+  const replayCutoff = replay?.cutoff;
+  const indicatorRuntimeContext = useMemo<IndicatorRuntimeContext>(
+    () => chartIndicatorRuntimeContext(
+      symbol, timeframe,
+      { assetClass: marketSymbol?.assetClass, tickSize: marketSymbol?.tickSize },
+      replaySessionId ? { sessionId: replaySessionId, cutoff: replayCutoff } : null,
+    ),
+    [marketSymbol?.assetClass, marketSymbol?.tickSize, replayCutoff, replaySessionId, symbol, timeframe],
+  );
   const indicatorRuntimeContextRef = useRef(indicatorRuntimeContext);
   useLayoutEffect(() => {
     indicatorRuntimeContextRef.current = indicatorRuntimeContext;
@@ -2000,16 +1983,10 @@ export const PriceChart = memo(function PriceChart({
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
     [chartIndicatorResults],
   );
-  // The script errors live in the runtime cache: its notification bumps the version.
-  const legendErrorsById = useMemo(() => {
-    void pineRuntimeVersion;
-    const errors = new Map<string, string>();
-    for (const cfg of [...overlayIndicators, ...visiblePaneIndicators]) {
-      const error = getIndicatorRuntimeError(cfg, indicatorRuntimeContext);
-      if (error) errors.set(cfg.id, error);
-    }
-    return errors;
-  }, [indicatorRuntimeContext, overlayIndicators, pineRuntimeVersion, visiblePaneIndicators]);
+  const legendErrorsById = useMemo(
+    () => indicatorErrors([...overlayIndicators, ...visiblePaneIndicators], indicatorRuntimeContext, pineRuntimeVersion),
+    [indicatorRuntimeContext, overlayIndicators, pineRuntimeVersion, visiblePaneIndicators],
+  );
 
   // Projection and the status line read only bar times. Compare them once
   // for the whole chart, even when hundreds of outputs share this window.
@@ -2154,7 +2131,7 @@ export const PriceChart = memo(function PriceChart({
       const rendered = renderedIndicatorSeries(result.series);
       const outputs = withTextLayer(
         cutoff != null
-          ? drawingsThroughCutoff(rendered, timeWindow, cutoff)
+          ? seriesThroughCutoff(rendered, timeWindow, cutoff)
           : pane === PRICE_PANE_ID ? batchPriceDrawings(rendered, timeWindow) : rendered,
         result,
         timeWindow,
@@ -2566,7 +2543,7 @@ export const PriceChart = memo(function PriceChart({
     } else {
       shownParts.forEach(writePart);
     }
-    if (rootRef.current) tooltipCardRef.current ??= new PineTooltipCard(rootRef.current);
+    if (rootRef.current && !tooltipCardRef.current) tooltipCardRef.current = new PineTooltipCard(rootRef.current);
     tooltipCardRef.current?.setSources(textLayers);
   }, [
     timeWindow,
@@ -3166,6 +3143,21 @@ function indicatorRuntimeScopes(
 ): IndicatorRuntimeScopeSnapshot {
   void runtimeVersion;
   return resolveIndicatorRuntimeScopeSnapshot(configs, context, previous);
+}
+
+/** Script errors by indicator id. They live in the runtime cache, read at revision `runtimeVersion`. */
+function indicatorErrors(
+  configs: readonly IndicatorConfig[],
+  context: IndicatorRuntimeContext,
+  runtimeVersion: number,
+): ReadonlyMap<string, string> {
+  void runtimeVersion;
+  const errors = new Map<string, string>();
+  for (const config of configs) {
+    const error = getIndicatorRuntimeError(config, context);
+    if (error) errors.set(config.id, error);
+  }
+  return errors;
 }
 
 /**

@@ -44,6 +44,25 @@ export function liveIndicatorRuntimeContext(
   };
 }
 
+/** The Replay of a chart, and the last bar that indicators may know. */
+export interface ChartReplayCursor {
+  sessionId: string;
+  cutoff: number | undefined;
+}
+
+/** Runtime context of a chart, which may show a Replay. */
+export function chartIndicatorRuntimeContext(
+  symbol: string,
+  timeframe: Timeframe,
+  market: { assetClass?: string; tickSize?: number } | undefined,
+  replay: ChartReplayCursor | null,
+): IndicatorRuntimeContext {
+  const context = liveIndicatorRuntimeContext(symbol, timeframe, market);
+  if (!replay) return context;
+  const { sessionId: replaySessionId, cutoff } = replay;
+  return cutoff == null ? { ...context, replaySessionId } : { ...context, replaySessionId, replayCutoff: cutoff };
+}
+
 /**
  * Bars the server may read ahead for `indicators` while it answers a history
  * read (`contextBars`), undefined when none of them looks past the chart.
