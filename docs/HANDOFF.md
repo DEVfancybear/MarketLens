@@ -19,6 +19,9 @@ no backend redeploy.
 - Replay itself on production, signed in: three single steps, 10 bars forward, back, 10 back, two runs at 10x. All shapes, texts, the filled curve,
   the arrow line and the `fillgaps` area are drawn; marks with an offset stand 5 and 8 bars after the bar drawn. Over the API the answer at 13
   cutoffs in a row equals the answer for only those bars, for three scripts. After Exit Replay the live chart is back.
+- Checked on production after the deploy (commit 7ed322cd): the same script on EURUSDm 5m in a window 430 px high, before and after: the price scale
+  spans 1.064-1.074 instead of 1.060-1.080. A fast Replay with a polyline ends right there; its frames were not counted again on production (the page
+  ran in the background, one frame a second), only in the browser test.
 - Left (KNOWN_ISSUES): labels and marks **on** the script's last bar still wait for that bar at 2x and more; indicators are gone for about 0.4 s after
   a step back.
 
