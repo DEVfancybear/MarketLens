@@ -11,9 +11,9 @@
 Analyze, rehearse, size risk, execute and review in one workspace.
 
 [![Live](https://img.shields.io/badge/Live-tradingterminal.io.vn-00C853?style=flat-square)](https://tradingterminal.io.vn)
-[![CI](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml/badge.svg)](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml)
+[![CI](https://github.com/FablePeak/MarketLens/actions/workflows/ci.yml/badge.svg)](https://github.com/FablePeak/MarketLens/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/DEVfancybear/MarketLens?style=flat-square)](https://github.com/DEVfancybear/MarketLens/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/FablePeak/MarketLens?style=flat-square)](https://github.com/FablePeak/MarketLens/stargazers)
 
 ![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)
@@ -175,7 +175,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 Requires **Node.js 22** or newer.
 
 ```bash
-git clone https://github.com/DEVfancybear/MarketLens.git
+git clone https://github.com/FablePeak/MarketLens.git
 cd MarketLens/frontend
 npm install
 npm run dev
@@ -248,7 +248,7 @@ Known bugs are listed in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 Contributions are welcome: bug reports, feature ideas, new drawing tools, new data providers or
 documentation fixes.
 
-1. Open an [issue](https://github.com/DEVfancybear/MarketLens/issues) describing the bug or idea.
+1. Open an [issue](https://github.com/FablePeak/MarketLens/issues) describing the bug or idea.
 2. Fork the repo, create a branch and open a pull request.
 3. Before submitting, run `npm run typecheck` and the related tests. CI runs the frontend, Go and Rust checks.
 
@@ -258,7 +258,7 @@ tool in `frontend/src/components/chart/drawing/tools/plugins/`, or improve trans
 ## Security
 
 If you find a vulnerability, please do not open a public issue. Report it privately through
-[GitHub Security Advisories](https://github.com/DEVfancybear/MarketLens/security/advisories/new).
+[GitHub Security Advisories](https://github.com/FablePeak/MarketLens/security/advisories/new).
 The security model is described in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Disclaimer
@@ -272,4 +272,4 @@ Released under the [MIT License](LICENSE).
 
 ## Star history
 
-[![Star History Chart](https://api.star-history.com/svg?repos=DEVfancybear/MarketLens&type=Date)](https://star-history.com/#DEVfancybear/MarketLens&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=FablePeak/MarketLens&type=Date)](https://star-history.com/#FablePeak/MarketLens&Date)

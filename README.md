@@ -11,9 +11,9 @@
 Phân tích, luyện tập, quản trị rủi ro, đặt lệnh và đánh giá kết quả trong một workspace duy nhất.
 
 [![Live](https://img.shields.io/badge/Live-tradingterminal.io.vn-00C853?style=flat-square)](https://tradingterminal.io.vn)
-[![CI](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml/badge.svg)](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml)
+[![CI](https://github.com/FablePeak/MarketLens/actions/workflows/ci.yml/badge.svg)](https://github.com/FablePeak/MarketLens/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/DEVfancybear/MarketLens?style=flat-square)](https://github.com/DEVfancybear/MarketLens/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/FablePeak/MarketLens?style=flat-square)](https://github.com/FablePeak/MarketLens/stargazers)
 
 ![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)
@@ -175,7 +175,7 @@ Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 Cần **Node.js 22** trở lên.
 
 ```bash
-git clone https://github.com/DEVfancybear/MarketLens.git
+git clone https://github.com/FablePeak/MarketLens.git
 cd MarketLens/frontend
 npm install
 npm run dev
@@ -248,7 +248,7 @@ Các tính năng đã hoàn thành nằm trong [docs/CURRENT_PROGRESS.md](docs/C
 Mọi đóng góp đều được hoan nghênh: báo lỗi, đề xuất tính năng, thêm công cụ vẽ, thêm nhà cung
 cấp dữ liệu hay sửa tài liệu.
 
-1. Mở [issue](https://github.com/DEVfancybear/MarketLens/issues) để mô tả lỗi hoặc ý tưởng.
+1. Mở [issue](https://github.com/FablePeak/MarketLens/issues) để mô tả lỗi hoặc ý tưởng.
 2. Fork repo, tạo branch và gửi pull request.
 3. Trước khi gửi, chạy `npm run typecheck` và các test liên quan. CI sẽ chạy frontend, Go và Rust.
 
@@ -258,7 +258,7 @@ thêm công cụ vẽ trong `frontend/src/components/chart/drawing/tools/plugins
 ## Bảo mật
 
 Nếu phát hiện lỗ hổng bảo mật, vui lòng không mở issue công khai mà báo cáo riêng qua
-[GitHub Security Advisories](https://github.com/DEVfancybear/MarketLens/security/advisories/new).
+[GitHub Security Advisories](https://github.com/FablePeak/MarketLens/security/advisories/new).
 Mô hình bảo mật được mô tả trong [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Tuyên bố miễn trừ
@@ -273,4 +273,4 @@ Phát hành theo [MIT License](LICENSE).
 
 ## Lịch sử star
 
-[![Star History Chart](https://api.star-history.com/svg?repos=DEVfancybear/MarketLens&type=Date)](https://star-history.com/#DEVfancybear/MarketLens&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=FablePeak/MarketLens&type=Date)](https://star-history.com/#FablePeak/MarketLens&Date)
