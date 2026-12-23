@@ -31,16 +31,16 @@ test("an open Replay panel leaves the chart its room and the favourites toolbar 
   await page.mouse.down();
   await page.mouse.move(700, 60, { steps: 6 });
   await page.mouse.up();
-  await expect(divider).toHaveAttribute("aria-valuenow", "390");
-  expect(await dividerTop()).toBeCloseTo(42 + 320, 0);
+  await expect(divider).toHaveAttribute("aria-valuenow", "330");
+  expect(await dividerTop()).toBeCloseTo(42 + 380, 0);
   await expect(page.getByText("Bar Replay", { exact: true })).toBeInViewport();
   await expect.poll(async () => { const { y, height } = await box(); return y + height; }).toBeLessThanOrEqual(await dividerTop());
 
   // Both sizes were chosen by hand and come back with the room.
   await page.setViewportSize({ width: 1300, height: 700 });
-  await expect(divider).toHaveAttribute("aria-valuenow", "334");
+  await expect(divider).toHaveAttribute("aria-valuenow", "274");
   await page.setViewportSize({ width: 1300, height: 756 });
-  await expect(divider).toHaveAttribute("aria-valuenow", "390");
+  await expect(divider).toHaveAttribute("aria-valuenow", "330");
   await replay.click();
   await expect(divider).toHaveCount(0);
   await expect.poll(box).toEqual(chosen);

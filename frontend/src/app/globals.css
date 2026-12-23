@@ -598,6 +598,8 @@
 /* Cursor modes: the pane pointer image (CursorModeOverlay sets the variable on
    the chart root). Only the plot cells: the price/time axes keep their own. */
 [data-chart-cursor] .tv-lightweight-charts tr:not(:last-child) > td:nth-child(2) { cursor: var(--chart-pane-cursor, default); }
+/* The Replay toolbar stands where the navigation buttons are: they move above it. */
+[data-chart-popup-bounds]:has([data-replay-toolbar]) :is([data-chart-navigation], [data-chart-latest]) { margin-bottom: 38px; }
 /* Long-press values tooltip (tradingview.com dark, 2026-12-11): #131313 r6
    card, 0 2px 4px shadow, 10px 16px padding, 24px rows, 13px #dbdbdb titles,
    600-weight values in the bar's candle colour. */

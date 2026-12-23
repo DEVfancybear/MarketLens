@@ -6,7 +6,7 @@ Last updated: 2026-12-23.
 
 User: UI fault when Replay is opened, the icon list sticks while scrolling ("test on live").
 
-- The bottom panel had a fixed limit of 560 px whatever the window: at 756 px the chart was left with 150. It now leaves 320 px to the chart
+- The bottom panel had a fixed limit of 560 px whatever the window: at 756 px the chart was left with 150. It now leaves 380 px to the chart
   (`layout/bottomPanelSize.ts`, `useBottomPanelHeight`). The chosen height stays stored and comes back in a taller window.
 - The favourites toolbar is fixed to the window and stood on the open panel. It moves up as far as needed while a panel is open (`maxTop` of
   `useDraggableDialog`), its chosen place stays stored. This is our choice, not measured on TradingView.
@@ -15,10 +15,20 @@ User: UI fault when Replay is opened, the icon list sticks while scrolling ("tes
   into 30 pictures, once per screen scale and theme; the buttons show cells of those. 31 ms, longest task 1 ms (dev server, same script). First
   pictures ~0.1 s after the pointer enters the rail, all after ~1 s. Without a worker the picker shows the characters as before.
 - Checked on production (`f61e001b`), signed out: 34-56 ms of raster work in seven runs, four of them without a frame over 20 ms (single ones up to 39 ms in the others);
-  in a 756 px window the panel stops at 390 px and the toolbar stands above it. A running Replay needs a sign-in and was not looked at.
+  in a 756 px window the panel stopped at 390 px (330 since the next change) and the toolbar stands above it.
 - "Recently used", Stickers and Icons still are characters: few of them.
 - Tests: `tests/browser/{bottomPanel,annotationTools}.spec.ts`, `tests/ui/bottomPanelSize.test.ts`. 1,636 unit tests, build and the browser specs of dialogs,
   toolbars and phones pass; the whole browser suite was not run.
+
+A running Replay on production, signed in, AUDUSDm 5m with RSI ("lỗi ui rsi"): play, pause, 1 and 4 quick steps back, next, +10, -10 and exit were right.
+Three faults of the layout were left and are fixed:
+
+- The floating Replay toolbar covered the RSI pane and the time axis. While the Replay panel is open it is gone, the panel has the same controls (a start opens
+  the panel). With the panel closed or on another tab it stands 8 px above the time axis and the navigation buttons move above it.
+- The lowest price label of the RSI pane was cut: the pane was 71 px high and three labels under its middle need 86. The chart's share went from 320 to 380 px.
+- The words of "Click a bar on the chart…" and "Cancel (Esc)" ran over their boxes in a narrow panel.
+- The grip of the floating Replay toolbar does nothing (NEXT_TASKS).
+- Test: `replayPause.spec.ts`, "leaves the time axis free".
 
 ## Annotations and Icons like TradingView, the last differences of Shapes and Brushes (2026-12-23)
 

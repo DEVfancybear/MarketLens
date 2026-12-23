@@ -63,17 +63,17 @@ export function ReplayControls() {
 
   if (selection !== "idle") {
     return (
-      <div className="flex items-center gap-3">
-        <span className="flex h-[34px] items-center gap-2 rounded-[8px] bg-terminal-hover px-3 text-[14px] text-ink">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-[34px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[8px] bg-terminal-hover px-3 text-[14px] text-ink">
           <BarChart3 size={18} /> Click a bar on the chart to choose the Replay time
         </span>
         <button
           onClick={cancelSelection}
-          className="tv-button"
+          className="tv-button shrink-0 whitespace-nowrap"
         >
           <X size={16} /> Cancel (Esc)
         </button>
-        <span className="text-[13px] text-ink-faint">
+        <span className="min-w-0 truncate text-[13px] text-ink-faint">
           The backend validates the requested UTC time and owns all revealed bars.
         </span>
       </div>

@@ -142,6 +142,7 @@ function ChartNavigationControlsView({
         <button
           type="button"
           data-chart-ui
+          data-chart-latest
           title="Scroll to the most recent bar"
           aria-label="Scroll to the most recent bar"
           onClick={() => controller()?.scrollToRealTime()}

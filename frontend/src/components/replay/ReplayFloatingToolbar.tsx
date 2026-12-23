@@ -17,6 +17,7 @@ import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { replaySessionOwnsSlot } from "@/store/replayLayoutStore";
+import { bottomOpenAtom, bottomTabAtom } from "@/store/uiStore";
 import {
   exitReplaySession,
   restartActiveReplay,
@@ -48,6 +49,8 @@ export function ReplayFloatingToolbar({
   const projection = useReplayClientProjection();
   const selection = useAtomValue(replaySelectionModeAtom);
   const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
+  const bottomOpen = useAtomValue(bottomOpenAtom);
+  const bottomTab = useAtomValue(bottomTabAtom);
   const snapshot = projection.snapshot;
   const atEnd = useReplayAtEnd(snapshot);
   // Only on the chart Replay drives (or the one a bar is being picked on or
@@ -76,11 +79,16 @@ export function ReplayFloatingToolbar({
     );
   }
 
+  // The open Replay panel has all of these controls; a second set would only
+  // cover the indicator panes of a chart that is low already.
+  if (bottomOpen && bottomTab === "replay") return null;
+
   const playing = snapshot?.status === "playing";
   const speedIndex = Math.max(0, REPLAY_SPEEDS.findIndex((speed) => speed === snapshot?.speed));
 
   return (
-    <div data-chart-ui className="pointer-events-none absolute bottom-4 left-1/2 z-50 -translate-x-1/2">
+    // 8px above the 28px time axis; the navigation buttons move up (globals.css).
+    <div data-chart-ui data-replay-toolbar className="pointer-events-none absolute bottom-9 left-1/2 z-50 -translate-x-1/2">
       <div data-chart-ui className="tv-floating-toolbar pointer-events-auto flex h-[38px] items-center">
         <div className="flex h-full w-7 items-center justify-center border-r border-(--menu-separator) text-ink-faint">
           <GripVertical size={18} />

@@ -427,4 +427,6 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Symptom: with Replay open in a 756 px high window the chart had 150 px left, and the favourites toolbar covered the panel.
 - Cause: the stored height (at most 560) was used as it was; the toolbar is fixed to the window and knew nothing of the panel.
 - Do: `useBottomPanelHeight` for the height shown and the divider's limit; `maxTop` of `useDraggableDialog` for what floats above. Clamp what is shown, never what is stored.
+  Look at it with an indicator pane and a running Replay: price labels are 17 px each and the library cuts those that find no room below the middle of a
+  low pane, and a toolbar at the bottom of the chart covers the pane and the time axis (28 px).
 - Where: `layout/bottomPanelSize.ts`, `bottomPanel.spec.ts`. Added: 2026-12-23.

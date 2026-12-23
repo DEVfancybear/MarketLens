@@ -183,6 +183,36 @@ test("Pause inside a 10x batch shows the bars the backend revealed, and Next add
   await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS + BATCH));
 });
 
+test("the Replay toolbar leaves the time axis free and goes while the panel has the controls", async ({ page }) => {
+  await installBackend(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => chartPrice(page), { timeout: 45_000 }).not.toBeNull();
+  await page.waitForFunction(() => Boolean(window.__replaySelectionTest));
+  await page.evaluate(() => window.__replaySelectionTest!.begin());
+  await page.getByRole("slider", { name: "Replay start bar" }).press("Enter");
+
+  // A start opens the panel, with all controls.
+  const toolbar = page.locator("[data-replay-toolbar]");
+  await expect(page.getByRole("button", { name: "Exit Replay", exact: true })).toBeVisible();
+  await expect(toolbar).toHaveCount(0);
+
+  const replay = page.getByRole("navigation", { name: "Widget bar" }).getByRole("button", { name: "Replay" });
+  await replay.click();
+  await expect(toolbar.getByRole("button", { name: "Play / pause" })).toBeVisible();
+  const axisTop = async () => (await page.locator(".tv-lightweight-charts tr").last().boundingBox())!.y;
+  await expect.poll(async () => { const { y, height } = (await toolbar.boundingBox())!; return y + height - await axisTop(); }).toBe(-8);
+  const box = (await toolbar.boundingBox())!;
+  // The navigation buttons stand above it, not under it.
+  await page.mouse.move(box.x + box.width / 2, box.y - 30);
+  const navigation = page.locator("[data-chart-navigation]");
+  await expect(navigation).toHaveCSS("opacity", "1");
+  const buttons = (await navigation.boundingBox())!;
+  expect(buttons.y + buttons.height).toBeLessThanOrEqual(box.y);
+
+  await replay.click();
+  await expect(toolbar).toHaveCount(0);
+});
+
 test("a random bar or a typed date ends the bar picker", async ({ page }) => {
   await installBackend(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
