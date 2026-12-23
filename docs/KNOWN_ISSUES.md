@@ -64,7 +64,8 @@ Last updated: 2026-12-22.
 
 - Icons (2026-12-23): the pictures are glyphs of the device's own fonts. TradingView draws Twemoji and Font Awesome, so faces look different, and
   Windows shows a country flag as two letters. Its stickers are its own artwork; ours are pairs of emoji under the heading "MarketLens".
-  The Icons tab has our own 100 signs under TradingView's headings instead of its 137.
+  The Icons tab has our own 100 signs under TradingView's headings instead of its 137. The user chose to keep the device's fonts (2026-12-23):
+  do not add icon or emoji font packages for this.
 
 - Drawing click zones (2026-12-22): the labels of Gann levels are not clickable (TradingView: they are).
 

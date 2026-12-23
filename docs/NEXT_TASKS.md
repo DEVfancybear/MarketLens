@@ -395,7 +395,7 @@ Last updated: 2026-12-23.
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
    (all groups of the rail are compared: Lines, Channels, Pitchforks, Fibonacci, Shapes, Brushes, Text, Image and Icons 2026-12-23,
-   Arrows and Patterns/Elliott 2026-12-22). Icons still lack TradingView's artwork (KNOWN_ISSUES; needs the user's yes to two open font packages). The 10 Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
+   Arrows and Patterns/Elliott 2026-12-22). Icons keep the device's fonts (user decision 2026-12-23, KNOWN_ISSUES). The 10 Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
    KNOWN_ISSUES); Gann tools stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order
    gaps were closed 2026-12-03. - High
 2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,

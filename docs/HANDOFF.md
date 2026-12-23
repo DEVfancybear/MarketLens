@@ -28,7 +28,7 @@ Image are offered (user decision of 2026-12-04), so those two were compared; the
   reload), toolbar menus, Shift on a Rectangle, Rotated rectangle, Highlighter. 60 frames a second in every drag, no drawing component rendered.
 - Tests: `tests/drawing/{iconTools,textImageTools,emojiCatalog,boxSelectionHandles}.test.ts`, `tests/browser/{annotationTools,mobileDrawing}.spec.ts`. The
   sample pictures of all 75 tools were taken again: the old ones were older than the work on Lines, Fibonacci and Shapes.
-- Left as it is: KNOWN_ISSUES, "Icons". The artwork needs font files that the user has to agree to.
+- Left as it is: KNOWN_ISSUES, "Icons". The user was asked about open emoji and icon fonts and chose to keep the device's.
 - Next: all drawing groups of the rail are compared now.
 
 ## CI, and two failed requests in the console (2026-12-23)
