@@ -4,8 +4,7 @@ Last updated: 2026-12-23.
 
 ## Labels and marks after the last bar in Replay (2026-12-23)
 
-Found while Replay was checked on the production page. **Needs a backend redeploy.** The page goes live with the push; it works with the older
-backend, which still sends no such labels and marks in Replay.
+Found while Replay was checked on the production page. On production since 2026-12-23 (backend redeployed by the user).
 
 - Replay left out every label and mark after the last bar (`label.new(bar_index + 3, …)`, `plotshape(offset = 3)`): `clampIndicatorResultToReplay` cut
   the answer at the cutoff. The script runs on the bars up to the cutoff only, so nothing there tells of the future. They stay now, as the ends
@@ -17,7 +16,10 @@ backend, which still sends no such labels and marks in Replay.
   `tests/browser/replayPause.spec.ts` (looks at every frame of three steps of ten bars).
 - Measured on Binance's history with the new backend run locally (BTCUSDT, ETHUSDT): labels, marks, lines, boxes, polylines, fills, tables and plots
   with an offset have the same answer live and in Replay. Production before the fix: labels and marks differ.
-- Next: after the redeploy, one Replay step on production with `plotshape(offset = 3)`: the mark is there at once.
+- Checked after the redeploy: production's API gives the same answer live and in Replay for all eleven kinds of output (EURUSDm, XAUUSDm, BTCUSDT 5m);
+  50 Replay steps and charts of 300 to 950 bars change no label's number. The live chart on the page, signed out, has the label and the marks after
+  the last bar. Replay on the page was tried with this commit's page and backend run locally on real EURUSDm bars, the Replay session mocked: three
+  single steps and six steps of ten bars, 372 frames, none without the label or the marks. Not repeated signed in on production.
 
 ## Pine labels: another number after a reload (2026-12-23)
 
